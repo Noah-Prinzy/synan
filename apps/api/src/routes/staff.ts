@@ -26,6 +26,7 @@ import { hashPassword, newTotpSecret, verifyTotp } from "../lib/crypto.js";
 import type { InviteStatus, StaffAssignmentRow, UserRow } from "../repo/types.js";
 import type { Config } from "../config.js";
 import type { Role } from "@synan/contracts/enums";
+import { clientOf } from "./auth.js";
 
 const ENROL_TTL_MS = 10 * 60_000;
 const STAFF_ROLES = new Set(["security_staff", "speaker", "crew", "desk_clerk"]);
@@ -359,18 +360,20 @@ export function staffRoutes(x: Express, app: AppContext) {
     return { secret, otpauth_url: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(BRAND.name)}`, expires_at: new Date(expiresAt).toISOString() };
   });
 
-  mount(x, app, endpoints.mfaEnrolConfirm, async ({ body, ctx }) => {
+  mount(x, app, endpoints.mfaEnrolConfirm, async ({ body, ctx, req, ip }) => {
     const now = app.clock.now();
     const secret = await app.repos.users.readPendingMfaSecret(ctx!.sub, new Date(now));
     if (!secret) throw new ContractError("CONFLICT", "Start enrolment first.");
     const key = `mfa-fail:${ctx!.sub}`;
     if (app.rateLimiter.blocked(key, 5, 15 * 60_000) !== null) throw new ContractError("RATE_LIMITED");
-    if (verifyTotp(secret, body.code, now) === null) {
+    const step = verifyTotp(secret, body.code, now);
+    if (step === null) {
       app.rateLimiter.hit(key, 5, 15 * 60_000);
       throw new ContractError("INVALID_MFA_CODE");
     }
     if (!(await app.repos.users.confirmMfaEnrolment(ctx!.sub, new Date(now)))) throw new ContractError("CONFLICT", "The enrolment changed; start again.");
     await audit(ctx!.sub, "user.mfa_enrol", `user:${ctx!.sub}`, {});
-    return { ok: true as const };
+    // Completes set-up AND counts as a fresh step-up, marking the TOTP step spent (03 §3).
+    return app.auth.completeMfaEnrolment(ctx!, step, clientOf(req, ip));
   });
 }

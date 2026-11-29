@@ -121,9 +121,9 @@ export interface AdminAuth {
   onStepUp(handler: StepUpHandler): () => void;
   /** How each prompt ended (accepted, or failed with no retry to follow). */
   onStepUpSettled(listener: (outcome: StepUpOutcome) => void): () => void;
-  /** Enrolment (no authenticator yet): POST /auth/mfa/enrol, then /auth/mfa/enrol/confirm with a code from it. */
+  /** Enrolment (no authenticator yet): POST /auth/mfa/enrol, then /auth/mfa/enrol/confirm (which also steps up). */
   startEnrolment(): Promise<{ secret: string; otpauth_url: string; expires_at: string }>;
-  confirmEnrolment(code: string): Promise<void>;
+  confirmEnrolment(code: string): Promise<OperatorSession>;
   /** Step up now, without waiting for a refusal (e.g. before a series of privileged actions). */
   stepUp(code: string): Promise<OperatorSession>;
 }
@@ -156,10 +156,23 @@ export function createRealBackend(baseUrl: string, options: RealBackendOptions =
     streams.clear();
   };
 
-  const api = createCommandApi(client, cache, { onSignOut: closeStreams });
+  /** Wipe live streams and every in-memory session/org cache on sign-out or account switch. */
+  const resetSessionState = () => {
+    closeStreams();
+    cache.clear();
+  };
+
+  const api = createCommandApi(client, cache, { onSignOut: resetSessionState });
   const configure = createConfigureApi(client, cache);
 
-  client.onSignedOut(closeStreams);
+  client.onSignedOut(resetSessionState);
+
+  let lastSub = session.read()?.sub ?? null;
+  const offSessionWatch = session.subscribe((next) => {
+    const nextSub = next?.sub ?? null;
+    if (!nextSub || (lastSub !== null && nextSub !== lastSub)) resetSessionState();
+    lastSub = nextSub;
+  });
 
   // Server time, now and every few minutes (the screens' "now" and the KPI buckets).
   void client.syncTime().catch(() => undefined);
@@ -185,7 +198,7 @@ export function createRealBackend(baseUrl: string, options: RealBackendOptions =
     auth: {
       signIn: (email, password) => client.signIn(email, password),
       async signOut() {
-        closeStreams();
+        resetSessionState();
         await client.signOut();
       },
       session: () => session.read(),
@@ -194,15 +207,14 @@ export function createRealBackend(baseUrl: string, options: RealBackendOptions =
       onStepUp: (handler) => client.onStepUp(handler),
       onStepUpSettled: (listener) => client.onStepUpSettled(listener),
       startEnrolment: () => client.call("mfaEnrol", {}, { noStepUp: true }),
-      async confirmEnrolment(code) {
-        await client.call("mfaEnrolConfirm", { body: { code: code.trim() } }, { noStepUp: true });
-      },
+      confirmEnrolment: (code) => client.confirmEnrolment(code),
       stepUp: (code) => client.stepUp(code),
     },
     client,
     close() {
       clearInterval(timeTimer);
-      closeStreams();
+      offSessionWatch();
+      resetSessionState();
     },
   };
 }

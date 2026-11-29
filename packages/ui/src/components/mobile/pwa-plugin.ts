@@ -30,6 +30,11 @@ export interface PwaOptions {
   /** "any" leaves rotation to the device. */
   orientation?: "any" | "portrait";
   shortcuts?: { name: string; path: string }[];
+  /**
+   * Same-origin path prefixes this worker must never intercept (e.g. `["/admin", "/scan", "/api"]`
+   * for the root Attendee Portal worker so it never hijacks sibling apps or API routes).
+   */
+  excludePaths?: string[];
 }
 
 /**
@@ -85,12 +90,20 @@ function hash(text: string): string {
   return (h >>> 0).toString(36);
 }
 
-function workerSource(cacheName: string, prefix: string, base: string, precache: string[]): string {
+function normaliseExclude(paths: readonly string[] | undefined): string[] {
+  if (!paths) return [];
+  return paths
+    .map((p) => (p.startsWith("/") ? p : "/" + p).replace(/\/+$/, ""))
+    .filter((p) => p.length > 0);
+}
+
+function workerSource(cacheName: string, prefix: string, base: string, precache: string[], exclude: string[]): string {
   return `/* ${BRAND.name} service worker — generated at build by packages/ui/src/components/mobile/pwa-plugin.ts */
 const CACHE = ${JSON.stringify(cacheName)};
 const PREFIX = ${JSON.stringify(prefix)};
 const BASE = ${JSON.stringify(base)};
 const PRECACHE = ${JSON.stringify(precache)};
+const EXCLUDE = ${JSON.stringify(exclude)};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -145,6 +158,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
+  if (EXCLUDE.some((p) => url.pathname === p || url.pathname.startsWith(p + "/"))) return;
   if (request.mode === "navigate") {
     event.respondWith(shell(request));
     return;
@@ -200,7 +214,8 @@ export function pwa(options: PwaOptions) {
       const prefix = `${BRAND.name.toLowerCase()}-${options.surface}-`;
       // Build time first, so caches sort oldest → newest on activate.
       const cacheName = `${prefix}${Date.now().toString(36)}-${hash(precache.join("\n"))}`;
-      this.emitFile({ type: "asset", fileName: "sw.js", source: workerSource(cacheName, prefix, options.base, precache) });
+      const exclude = normaliseExclude(options.excludePaths);
+      this.emitFile({ type: "asset", fileName: "sw.js", source: workerSource(cacheName, prefix, options.base, precache, exclude) });
     },
   };
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Email, Id, IsoDateTime, Ok, pageOf, PageQuery } from "../common.js";
 import { AttendeeTier, CheckpointDirection, EventState, ReportCadence, ReportKind, ReportScheduleState, ReportState, Role, Severity } from "../enums/index.js";
 import { STAFF_PASSWORD } from "../copy/index.js";
+import { TokenPair } from "./auth.js";
 import { ADMIN_ONLY, endpoint, IdParam, OPERATORS, PUBLIC, SCANNERS, SUPERVISE } from "./endpoint.js";
 
 /** PATCH /staff/:id (admin, MFA, audited): a user's role. Takes effect when their access token next refreshes. */
@@ -299,7 +300,7 @@ export const staffEndpoints = {
   handover: endpoint({ method: "POST", path: "/staff-assignments/:id/handover", access: ["admin", "organiser", "security_staff"], audited: true, params: IdParam, response: HandoverSummary }),
   gateHeartbeat: endpoint({ method: "POST", path: "/gates/heartbeat", access: SCANNERS, rateLimit: "scan", body: GateHeartbeat, response: z.object({ server_time: IsoDateTime }) }),
   mfaEnrol: endpoint({ method: "POST", path: "/auth/mfa/enrol", access: ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"], rateLimit: "auth", response: MfaEnrolment, status: 201 }),
-  mfaEnrolConfirm: endpoint({ method: "POST", path: "/auth/mfa/enrol/confirm", access: ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"], rateLimit: "auth", audited: true, body: MfaEnrolConfirm, response: Ok }),
+  mfaEnrolConfirm: endpoint({ method: "POST", path: "/auth/mfa/enrol/confirm", access: ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"], rateLimit: "auth", audited: true, body: MfaEnrolConfirm, response: TokenPair }),
 } as const;
 
 export const reportEndpoints = {

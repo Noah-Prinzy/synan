@@ -5,9 +5,9 @@
  * The first Continue creates the draft.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { slugify, type EventPatch, type EventRecord } from "@synan/mock/command";
+import type { EventPatch, EventRecord } from "@synan/mock/command";
 import { Checkbox, Field, TextArea, TextInput } from "@synan/ui/components";
-import { DateTimeInput, Notice, TimeZoneSelect, errorCopy, fieldErrors, formatDate, formatDateRange, formatTime, fromLocalInput, linkClass, toLocalInput, zoneLabel } from "../../kit";
+import { DateTimeInput, Notice, TimeZoneSelect, errorCopy, fieldErrors, formatDate, formatDateRange, formatTime, fromLocalInput, linkClass, slugify, toLocalInput, zoneLabel } from "../../kit";
 import { configure } from "../../live/backend";
 import { AsideBlock, StepLayout, StepSection, WizardFooter, focusFirstInvalid, type BasicsForm, type StepContext } from "./shared";
 

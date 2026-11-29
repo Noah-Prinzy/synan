@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { BreachAlert, TokenPair } from "@synan/contracts/rest";
+import { createRealBackend } from "../src/api";
 import { createApiClient, STEP_UP_ATTEMPTS, type StepUpAnswer, type StepUpRequest } from "../src/api/client";
 import { createSessionStore, type KeyValueStorage } from "../src/api/session";
 
@@ -212,6 +213,29 @@ describe("the second-factor step-up", () => {
     await expect(ack(client)).rejects.toMatchObject({ code: "MFA_REQUIRED" });
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it("retries directly after confirmEnrolment without reusing the same code at /auth/mfa/verify", async () => {
+    const stepped = new Set<string>();
+    const { client, requests, session } = setup({
+      route: (r) => {
+        if (r.path === "/auth/mfa/enrol/confirm") {
+          const next = pair({ mfa: true });
+          stepped.add(next.access_token);
+          return json(next);
+        }
+        if (r.path.startsWith("/alerts/")) {
+          if (!r.token || !stepped.has(r.token)) return apiError("MFA_REQUIRED", 403);
+          return json(alertBody(r.path.split("/")[2]!));
+        }
+        return null;
+      },
+    });
+    client.onStepUp(async () => ({ enrolled: await client.confirmEnrolment("654321") }));
+    await expect(ack(client)).resolves.toMatchObject({ id: ALERT });
+    expect(requests.filter((r) => r.path === "/auth/mfa/enrol/confirm")).toHaveLength(1);
+    expect(requests.filter((r) => r.path === "/auth/mfa/verify")).toHaveLength(0);
+    expect(session.read()?.mfa_until).not.toBeNull();
+  });
 });
 
 describe("the operator's session", () => {
@@ -283,5 +307,120 @@ describe("the operator's session", () => {
     });
     await expect(client.syncTime()).resolves.toBe(5_000);
     expect(client.offsetMs()).toBe(5_000);
+  });
+
+  it("clears cached organisation and event-venue state on sign-out", async () => {
+    const ORG_1 = "11111111-1111-4111-8111-111111111111";
+    const ORG_2 = "22222222-2222-4222-8222-222222222222";
+    const EVENT_1 = "33333333-3333-4333-8333-333333333333";
+    const VENUE_1 = "44444444-4444-4444-8444-444444444444";
+    const VENUE_2 = "55555555-5555-4555-8555-555555555555";
+    const DRAFT_2 = "66666666-6666-4666-8666-666666666666";
+
+    let sessionNum = 0;
+    let orgCalls = 0;
+    let eventCalls = 0;
+    const draftTimezones: string[] = [];
+    const fetchedVenues: string[] = [];
+    const storage = memoryStorage();
+
+    const eventAdmin = (id: string, orgId: string, venueId: string, timezone: string) => ({
+      id,
+      slug: "draft-event",
+      title: "Draft Event",
+      description: null,
+      starts_at: null,
+      ends_at: null,
+      timezone,
+      state: "draft",
+      venue: { id: venueId, name: "Hall", city: "Kampala" },
+      on_site: null,
+      rooms: [],
+      sessions: [],
+      org_id: orgId,
+      listed: false,
+      grace_buffer_hours: 24,
+    });
+
+    const venueDetail = (id: string, orgId: string) => ({
+      id,
+      org_id: orgId,
+      name: id === VENUE_1 ? "Hall A" : "Hall B",
+      address: "Kampala",
+      city: "Kampala",
+      timezone: "Africa/Kampala",
+      floors: ["Ground"],
+      capacity_default: null,
+      layout_version: 1,
+      layout_published_at: iso(NOW),
+      grid: { w: 10, h: 10 },
+      zones: [],
+      rooms: [],
+      checkpoints: [],
+      events: [],
+    });
+
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input)).pathname.replace(/^\/api\/v1/, "");
+      if (p === "/time") return json({ server_time: iso(NOW), epoch_ms: NOW, qr_leeway_s: 5, undo_window_s: 60 });
+      if (p === "/auth/login") {
+        sessionNum++;
+        return json(pair());
+      }
+      if (p === "/auth/logout") return json({ ok: true });
+      if (p === "/organizations/current") {
+        orgCalls++;
+        const isFirst = sessionNum === 1;
+        return json({
+          organization: {
+            id: isFirst ? ORG_1 : ORG_2,
+            name: isFirst ? "Org One" : "Org Two",
+            timezone: isFirst ? "Africa/Kampala" : "Europe/London",
+            support_email: isFirst ? "ops1@example.com" : "ops2@example.com",
+          },
+          has_published_venue: true,
+          venues: 1,
+        });
+      }
+      if (p === `/events/${EVENT_1}/admin`) {
+        eventCalls++;
+        const isFirst = sessionNum === 1;
+        return json(eventAdmin(EVENT_1, isFirst ? ORG_1 : ORG_2, isFirst ? VENUE_1 : VENUE_2, isFirst ? "Africa/Kampala" : "Europe/London"));
+      }
+      if (p === `/venues/${VENUE_1}` || p === `/venues/${VENUE_2}`) {
+        const venueId = p.slice("/venues/".length);
+        fetchedVenues.push(venueId);
+        return json(venueDetail(venueId, venueId === VENUE_1 ? ORG_1 : ORG_2));
+      }
+      if (p === "/events" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { timezone: string };
+        draftTimezones.push(body.timezone);
+        return json(eventAdmin(DRAFT_2, ORG_2, VENUE_2, body.timezone), 201);
+      }
+      return apiError("NOT_FOUND", 404);
+    }) as typeof fetch;
+
+    const backend = createRealBackend("http://api.test", { storage, fetch: fetchImpl });
+    try {
+      await backend.auth.signIn("a@example.com", "secret-password");
+      const first = await backend.configure.setupStatus();
+      expect(first.organization?.id).toBe(ORG_1);
+      await backend.api.layout(EVENT_1);
+      expect(fetchedVenues).toEqual([VENUE_1]);
+      await backend.auth.signOut();
+
+      await backend.auth.signIn("b@example.com", "secret-password");
+      // createDraft defaults timezone from cached org(); after sign-out it must re-fetch ORG_2.
+      await backend.configure.createDraft({ title: "Draft B" });
+      expect(orgCalls).toBe(2);
+      expect(draftTimezones).toEqual(["Europe/London"]);
+
+      // layout caches event -> venue; after sign-out it must re-fetch EVENT_1 and read VENUE_2.
+      await backend.api.layout(EVENT_1);
+      expect(eventCalls).toBe(2);
+      expect(fetchedVenues).toEqual([VENUE_1, VENUE_2]);
+    } finally {
+      backend.close();
+    }
   });
 });

@@ -14,19 +14,22 @@ import type { CommandEvent, OperatorContext } from "./transport";
 
 export const store = new CommandStore(api, connect);
 
-const EVENT_KEY = "synan.admin.event";
+const EVENT_KEY_PREFIX = "synan.admin.event";
+const eventKeyFor = (owner: string | null) => (owner && owner !== "mock" ? `${EVENT_KEY_PREFIX}:${owner}` : EVENT_KEY_PREFIX);
 
-function readStoredEvent(): string | null {
+function readStoredEvent(owner: string | null): string | null {
+  if (owner === null) return null;
   try {
-    return window.localStorage.getItem(EVENT_KEY);
+    return window.localStorage.getItem(eventKeyFor(owner));
   } catch {
     return null;
   }
 }
 
-function writeStoredEvent(id: string): void {
+function writeStoredEvent(owner: string | null, id: string): void {
+  if (owner === null) return;
   try {
-    window.localStorage.setItem(EVENT_KEY, id);
+    window.localStorage.setItem(eventKeyFor(owner), id);
   } catch {
     /* storage unavailable: the choice lasts for this page only */
   }
@@ -47,16 +50,19 @@ const CommandContext = createContext<CommandContextValue | null>(null);
 
 export function CommandProvider({ children }: { children: ReactNode }) {
   const session = useSession();
-  const [all, setAll] = useState<CommandEvent[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(readStoredEvent);
   const operator = session.user;
   const scope = session.eventScope;
   const watches = session.can("live.view");
 
   // The mock: once, at start. The real API: per signed-in person (none before sign-in; another
-  // person's list never lingers after a sign-out), and an empty list rather than a spinner on failure.
+  // person's list and last-chosen event never linger after a sign-out), and an empty list rather
+  // than a spinner on failure.
   const listFor = mode === "api" ? (operator?.id ?? null) : "mock";
+  const [all, setAll] = useState<CommandEvent[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => readStoredEvent(listFor));
+
   useEffect(() => {
+    setSelected(readStoredEvent(listFor));
     if (listFor === null) {
       setAll(null);
       return;
@@ -96,10 +102,13 @@ export function CommandProvider({ children }: { children: ReactNode }) {
     setAll(list);
   }, []);
 
-  const selectEvent = useCallback((id: string) => {
-    writeStoredEvent(id);
-    setSelected(id);
-  }, []);
+  const selectEvent = useCallback(
+    (id: string) => {
+      writeStoredEvent(listFor, id);
+      setSelected(id);
+    },
+    [listFor],
+  );
 
   const value = useMemo(
     () => ({ store, events, event, selectEvent, refreshEvents, operator }),

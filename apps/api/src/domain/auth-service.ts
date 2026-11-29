@@ -299,6 +299,21 @@ export class AuthService {
   }
 
   /**
+   * Complete TOTP enrolment (03 §3): mark the confirmation time-step spent so the code cannot be
+   * replayed against /auth/mfa/verify, revoke the pre-MFA session family, and issue a stepped-up
+   * token pair directly so the confirmation code counts as the initial 15-minute step-up.
+   */
+  async completeMfaEnrolment(ctx: AuthContext, step: number, client?: ClientContext): Promise<TokenPair> {
+    if (ctx.kind === "attendee") throw new ContractError("FORBIDDEN");
+    const user = await this.repos.users.byId(ctx.sub);
+    if (!user) throw new ContractError("UNAUTHENTICATED");
+    const now = this.now();
+    this.lastTotpStep.set(user.id, step);
+    await this.repos.auth.revokeFamily(ctx.sid, "mfa_step_up", new Date(now));
+    return this.startFamily({ sub: user.id, kind: ctx.kind, role: user.role, mfaAt: now }, user, client);
+  }
+
+  /**
    * Fixed readers (O-17): a device token, stored only as a hash, buys a short-lived access token for
    * the `device` principal, bound to the device's one checkpoint. No refresh token: the reader
    * re-presents its device token when the access token expires.

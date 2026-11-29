@@ -5,7 +5,7 @@
  * adapters.ts; index.ts lists them.
  */
 import type { CredentialState } from "@synan/contracts/enums";
-import type { EventAdmin, Organization } from "@synan/contracts/rest";
+import type { EventAdmin } from "@synan/contracts/rest";
 import type {
   AttendeeListRow,
   ConfigureApi,
@@ -29,24 +29,13 @@ import {
   toVenueRow,
   zoneOf,
 } from "./adapters";
+import { slugify } from "../kit/slug";
 import { allPages, type ApiClient } from "./client";
 import type { SharedCache } from "./command";
 import { ApiFailure, type Issue } from "./failure";
 
 /** Registrations read per list (4 pages of 500): the attendee table and the desk's lookups. */
 const REGISTRATION_PAGES = 4;
-
-/** The mock's slug rule (contracts' Slug): lowercase letters, digits, single hyphens, at most 80. */
-function slugify(title: string): string {
-  return title
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .replace(/-+$/, "");
-}
 
 const isSlugTaken = (error: unknown) =>
   error instanceof ApiFailure && error.code === "CONFLICT" && error.issues.some((issue) => issue.path === "body.slug");
@@ -64,16 +53,15 @@ function updateBody(patch: EventPatch) {
 }
 
 export function createConfigureApi(client: ApiClient, cache: SharedCache): ConfigureApi {
-  let organization: Promise<Organization | null> | null = null;
   const org = () => {
-    organization ??= client.call("currentOrganization").then(
+    cache.organization ??= client.call("currentOrganization").then(
       (s) => s.organization,
       (error: unknown) => {
-        organization = null;
+        cache.organization = null;
         throw error;
       },
     );
-    return organization;
+    return cache.organization;
   };
 
   const eventRecord = async (id: string): Promise<EventRecord> => toEventRecord(await client.call("getEventAdmin", { params: { id } }));
@@ -144,13 +132,13 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
   const api: ConfigureApi = {
     async setupStatus() {
       const status = await client.call("currentOrganization");
-      organization = Promise.resolve(status.organization);
+      cache.organization = Promise.resolve(status.organization);
       return status;
     },
 
     async createOrganization(body) {
       const created = await client.call("createOrganization", { body });
-      organization = Promise.resolve(created);
+      cache.organization = Promise.resolve(created);
       return created;
     },
 

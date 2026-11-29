@@ -54,7 +54,9 @@ export function createArrivals(container,opts){
   // per-cell attenuation behind text: soft rounded falloff around each rectangle
   function computeCalm(){
     if(!cols)return;
-    calm=new Float32Array(cols*rows);prev=null;
+    // Keep `prev` intact: paint() already diffs each cell's computed code against prev[i],
+    // so only cells whose calm attenuation actually changed are redrawn.
+    calm=new Float32Array(cols*rows);
     const pad=Math.min(70,W*.06);
     for(const R of calmRects){
       const s=R.strength==null?.85:R.strength;
@@ -294,13 +296,14 @@ export function createArrivals(container,opts){
      frames a second (10 on a phone), stepping down to 10 and 8 when painting is slow: measured on
      the real pages, 15 cost a desktop about 14% of its main thread. The rest is the artist's code. */
   let tmr=0;
+  const targetFps=()=>opts.fps||Math.min(W<640?10:12,cost>28?8:cost>16?10:12);
   function frame(now){
     raf=0;
-    const fps=opts.fps||Math.min(W<640?10:12,cost>28?8:cost>16?10:12);
-    const real=last?Math.min(.15,(now-last)/1000):1/fps;last=now;last=now;
+    const fps=targetFps();
+    const real=last?Math.min(.15,(now-last)/1000):1/fps;last=now;
     dt=real*opts.motion;T+=dt;
     const p0=performance.now();paint();cost=cost*.9+(performance.now()-p0)*.1;
-    tmr=setTimeout(()=>{tmr=0;raf=requestAnimationFrame(frame);},1000/(opts.fps||Math.min(W<640?10:12,cost>28?8:cost>16?10:12)));
+    tmr=setTimeout(()=>{tmr=0;raf=requestAnimationFrame(frame);},1000/targetFps());
   }
   function loop(on){
     cancelAnimationFrame(raf);clearTimeout(tmr);raf=0;tmr=0;last=0;
@@ -310,7 +313,7 @@ export function createArrivals(container,opts){
   function start(){running=true;loop(true);}
   function stop(){running=false;cancelAnimationFrame(raf);clearTimeout(tmr);raf=0;tmr=0;}
   const onVis=()=>{if(running)loop(true);};
-  const onPtr=e=>{ptr.x=e.clientX-box.left;ptr.y=e.clientY-box.top;};
+  const onPtr=e=>{if(reduced())return;ptr.x=e.clientX-box.left;ptr.y=e.clientY-box.top;};
   const onLeave=()=>{ptr.x=ptr.y=-999;};
   let rzT=0;const ro=new ResizeObserver(()=>{clearTimeout(rzT);rzT=setTimeout(resize,100);});
   const io=new IntersectionObserver(es=>{visible=es[es.length-1].isIntersecting;if(running)loop(true);});
@@ -323,11 +326,11 @@ export function createArrivals(container,opts){
     start,stop,resize,
     setTheme(t){Object.assign(opts,t);buildAtlas();if(!raf&&!tmr)paint();},
     setMotion(m){opts.motion=m;},
-    setCalm(rects){calmRects=rects||[];computeCalm();if(!raf&&!tmr)paint();},
+    setCalm(rects){calmRects=rects||[];computeCalm();if(!raf&&!tmr&&(!running||reduced()))paint();},
     destroy(){stop();ro.disconnect();io.disconnect();document.removeEventListener('visibilitychange',onVis);
       if(RM.removeEventListener)RM.removeEventListener('change',onVis);
       removeEventListener('pointermove',onPtr);document.documentElement.removeEventListener('pointerleave',onLeave);cv.remove();},
     get canvas(){return cv;},
-    get stats(){return {cols,rows,cells:cols*rows,glyphsLastFrame:drawn,cellsRedrawnLastFrame:changed,canvasPx:[cv.width,cv.height],maskPx:[cols,rows],msScene:PF[0]/PF[3],msRead:PF[1]/PF[3],msDraw:PF[2]/PF[3],frames:PF[3],msPaintSmoothed:cost,fps:opts.fps||Math.min(W<640?12:15,cost>28?8:cost>16?10:15)};}
+    get stats(){return {cols,rows,cells:cols*rows,glyphsLastFrame:drawn,cellsRedrawnLastFrame:changed,canvasPx:[cv.width,cv.height],maskPx:[cols,rows],msScene:PF[0]/PF[3],msRead:PF[1]/PF[3],msDraw:PF[2]/PF[3],frames:PF[3],msPaintSmoothed:cost,fps:targetFps()};}
   };
 }

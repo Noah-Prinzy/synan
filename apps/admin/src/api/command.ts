@@ -6,7 +6,7 @@
  */
 import { ALERT_KIND_COPY } from "@synan/contracts/copy";
 import type { ScanResult } from "@synan/contracts/enums";
-import type { BreachAlert, Checkpoint, ScanRecord } from "@synan/contracts/rest";
+import type { BreachAlert, Checkpoint, Organization, ScanRecord } from "@synan/contracts/rest";
 import type {
   AlertContext,
   AlertCredential,
@@ -27,14 +27,26 @@ const MINUTE = 60_000;
 const ACTIVITY_MINUTES = 15;
 const DETAIL_MINUTES = 60;
 
-/** What the live and configure halves share: the event → venue map and the gate labels per event. */
+/** What the live and configure halves share: event → venue, gate labels per event, and org record. */
 export interface SharedCache {
   venueOfEvent: Map<string, string>;
   checkpoints: Map<string, Promise<Checkpoint[]>>;
+  organization: Promise<Organization | null> | null;
+  clear(): void;
 }
 
 export function createSharedCache(): SharedCache {
-  return { venueOfEvent: new Map(), checkpoints: new Map() };
+  const cache: SharedCache = {
+    venueOfEvent: new Map(),
+    checkpoints: new Map(),
+    organization: null,
+    clear() {
+      cache.venueOfEvent.clear();
+      cache.checkpoints.clear();
+      cache.organization = null;
+    },
+  };
+  return cache;
 }
 
 export interface RealCommandApi extends CommandApi {

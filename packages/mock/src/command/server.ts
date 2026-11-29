@@ -51,6 +51,8 @@ export interface CommandEvent {
   ends_at: string;
   venue_name: string;
   timezone: string;
+  /** Set once post-event movement data has been purged (03 §6). */
+  purged_at?: string | null;
 }
 
 /** The roles a signed-in user can hold (docs/01 §3, D-23): the contracts' `Role`. */
@@ -537,6 +539,7 @@ export function createCommandMock(options: CommandMockOptions): CommandMock {
       ends_at: spec.ends_at,
       venue_name: spec.venue_name,
       timezone: "Africa/Kampala",
+      purged_at: spec.slug === CLOSED_EVENT.slug ? CLOSED_EVENT.purged_at : null,
       venue,
     };
   });

@@ -11,3 +11,4 @@ export * from "./inputs";
 export * from "./nav";
 export * from "./table";
 export * from "./event-state";
+export * from "./slug";

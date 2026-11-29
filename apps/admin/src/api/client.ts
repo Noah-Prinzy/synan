@@ -59,8 +59,11 @@ export interface StepUpRequest {
   problem: ApiFailure | null;
 }
 
-/** The UI's answer: a six-digit code, or cancel (the call then fails with MFA_REQUIRED). */
-export type StepUpAnswer = { code: string } | { cancel: true };
+/**
+ * The UI's answer: a six-digit code to verify, an already-stepped-up session from confirming MFA
+ * enrolment (POST /auth/mfa/enrol/confirm counts as a step-up, 03 §3), or cancel.
+ */
+export type StepUpAnswer = { code: string } | { enrolled: OperatorSession } | { cancel: true };
 export type StepUpHandler = (request: StepUpRequest) => Promise<StepUpAnswer>;
 
 /**
@@ -78,6 +81,8 @@ export interface ApiClient {
   signOut(): Promise<void>;
   /** POST /auth/mfa/verify with a code (no prompt): the session becomes stepped up for 15 minutes. */
   stepUp(code: string): Promise<OperatorSession>;
+  /** POST /auth/mfa/enrol/confirm: finishes set-up and stores the stepped-up session (03 §3). */
+  confirmEnrolment(code: string): Promise<OperatorSession>;
   /** Register the UI's step-up prompt. Only one at a time; returns an unregister. */
   onStepUp(handler: StepUpHandler): () => void;
   /** Told once per prompt how it ended, so the prompt can close (or explain) when no retry follows. */
@@ -303,6 +308,16 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     });
   }
 
+  /** POST /auth/mfa/enrol/confirm under the auth lock: completes enrolment and steps up the session. */
+  async function confirmEnrolmentCode(code: string): Promise<OperatorSession> {
+    const current = await usable();
+    return lock(LOCK_NAME, async () => {
+      const latest = session.read() ?? current;
+      const pair = (await send("mfaEnrolConfirm", { body: { code } }, latest.access_token)) as TokenPair;
+      return session.save(pair, "step-up");
+    });
+  }
+
   /** Ask the UI for a code (sharing one prompt between concurrent calls) until one is accepted. */
   function promptStepUp(operation: EndpointName, original: ApiFailure): Promise<OperatorSession> {
     const handler = stepUpHandler;
@@ -312,6 +327,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       for (let attempt = 1; attempt <= STEP_UP_ATTEMPTS; attempt++) {
         const answer = await handler({ kind: "mfa_required", operation, attempt, problem });
         if ("cancel" in answer) throw original;
+        if ("enrolled" in answer) return answer.enrolled;
         try {
           return await verifyCode(answer.code.trim());
         } catch (error) {
@@ -382,6 +398,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (ending) await send("logout", {}, ending.access_token).catch(() => undefined);
     },
     stepUp: (code) => verifyCode(code.trim()),
+    confirmEnrolment: (code) => confirmEnrolmentCode(code.trim()),
     onStepUp(handler) {
       stepUpHandler = handler;
       return () => {

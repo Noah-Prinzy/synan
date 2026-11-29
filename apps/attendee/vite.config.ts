@@ -25,6 +25,8 @@ export default defineConfig({
         { name: "My pass", path: "pass" },
         { name: "Agenda", path: "agenda" },
       ],
+      // Never intercept sibling surfaces or the API when deployed on the same origin.
+      excludePaths: ["/admin", "/scan", "/api"],
     }),
   ],
   resolve: {

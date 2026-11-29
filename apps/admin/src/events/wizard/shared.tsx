@@ -11,6 +11,8 @@ import { ActionButton, Button, cn } from "@synan/ui/components";
 import { GUTTER_X } from "../../kit";
 import type { MatrixRoom } from "../parts/tier-matrix";
 
+export const WIZARD_STEPS: readonly WizardStep[] = ["basics", "venue", "access", "pass", "review"] as const;
+
 export const STEP_LABEL: Record<WizardStep, string> = {
   basics: "Basics",
   venue: "Venue & rooms",

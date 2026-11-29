@@ -7,15 +7,15 @@
  * - Six boxes: typing advances, paste fills, the sixth digit submits.
  * - A refused code is asked again with the tries left (the client allows three per prompt).
  * - No authenticator yet: the set-up step instead (POST /auth/mfa/enrol: the key as text and as a
- *   QR code; POST /auth/mfa/enrol/confirm with a code from it). The same code then steps up, so
- *   the action goes through without a second code.
+ *   QR code; POST /auth/mfa/enrol/confirm with a code from it). Confirming finishes set-up and
+ *   returns a stepped-up session directly (03 §3), so the action goes through with no second code.
  * - Cancel leaves everything as it was; the action reports that it was not done.
  *
  * Loaded lazily, and only when live/backend.ts runs on the real API.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton, Button, Dialog } from "@synan/ui/components";
-import { STEP_UP_ATTEMPTS, type StepUpAnswer, type StepUpRequest } from "../api";
+import { STEP_UP_ATTEMPTS, type OperatorSession, type StepUpAnswer, type StepUpRequest } from "../api";
 import { errorCode, errorCopy, noAnswer } from "../kit/errors";
 import { auth } from "../live/backend";
 import { CODE_LENGTH, CodeInput, type CodeInputHandle } from "./code-input";
@@ -153,13 +153,12 @@ export default function StepUpHost() {
     body = (
       <EnrolStep
         pending={!view.after && answer.current !== null}
-        onConfirmed={(code) => {
+        onConfirmed={(stepped) => {
           if (answer.current) {
-            // The code that confirmed the set-up also steps this session up; the action carries on.
+            // POST /auth/mfa/enrol/confirm already stepped this session up (03 §3); retry the action directly.
             setView({ kind: "checking", operation: operation ?? "" });
-            reply({ code });
+            reply({ enrolled: stepped });
           } else {
-            void auth?.stepUp(code).catch(() => undefined);
             setView({ kind: "closed" });
           }
         }}
@@ -265,7 +264,7 @@ function CodeStep({
 
 type Enrolment = { secret: string; otpauth_url: string; expires_at: string };
 
-function EnrolStep({ pending, onConfirmed, onCancel }: { pending: boolean; onConfirmed: (code: string) => void; onCancel: () => void }) {
+function EnrolStep({ pending, onConfirmed, onCancel }: { pending: boolean; onConfirmed: (session: OperatorSession) => void; onCancel: () => void }) {
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -301,8 +300,8 @@ function EnrolStep({ pending, onConfirmed, onCancel }: { pending: boolean; onCon
     setBusy(true);
     setProblem(null);
     try {
-      await auth!.confirmEnrolment(value);
-      onConfirmed(value);
+      const stepped = await auth!.confirmEnrolment(value);
+      onConfirmed(stepped);
     } catch (error) {
       const c = errorCode(error);
       setProblem(

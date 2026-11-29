@@ -1,16 +1,21 @@
 import { pageTitle } from "@synan/ui/brand";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../data/auth";
 import { bindBand, bindTappedBand, boundBand, devCodeHint, type BindResult } from "../data/pair";
+import { usePass } from "../data/pass";
 import { useDataVersion } from "../data/live";
 import { PANEL, PageHeader, PageShell, Panel } from "../components/page";
-import { buttonClass, RewardMoment } from "@synan/ui/components";
+import { buttonClass, MorphSkeleton, RewardMoment } from "@synan/ui/components";
 import { fieldClass } from "../components/form-styles";
 
 type NdefReader = {
   scan: (options?: { signal?: AbortSignal }) => Promise<void>;
-  addEventListener: (type: "reading", listener: (event: { serialNumber: string }) => void) => void;
+  addEventListener: (
+    type: "reading",
+    listener: (event: { serialNumber: string }) => void,
+    options?: { once?: boolean; signal?: AbortSignal },
+  ) => void;
 };
 
 const nfcSupported = typeof window !== "undefined" && "NDEFReader" in window;
@@ -28,14 +33,32 @@ export default function PassPair() {
 
   useSession();
   useDataVersion();
-  const bound = boundBand();
+  const passResource = usePass();
+  const bound = passResource.status === "ready" ? passResource.data.band : boundBand();
   const [activeTab, setActiveTab] = useState<"tap" | "code">(nfcSupported ? "tap" : "code");
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "listening" | "success" | "error" | "denied">("idle");
   const [result, setResult] = useState<BindResult | null>(null);
   const [emptyError, setEmptyError] = useState(false);
 
+  const mountedRef = useRef(true);
+  const scanAbortRef = useRef<AbortController | null>(null);
+
+  const stopTap = useCallback(() => {
+    scanAbortRef.current?.abort();
+    scanAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopTap();
+    };
+  }, [stopTap]);
+
   function finish(outcome: BindResult) {
+    if (!mountedRef.current) return;
     setResult(outcome);
     setState(outcome.ok ? "success" : "error");
   }
@@ -54,16 +77,27 @@ export default function PassPair() {
   }
 
   async function startTap() {
+    stopTap();
+    const controller = new AbortController();
+    scanAbortRef.current = controller;
     try {
       const Reader = (window as unknown as { NDEFReader: new () => NdefReader }).NDEFReader;
       const reader = new Reader();
       setState("listening");
-      await reader.scan();
-      reader.addEventListener("reading", ({ serialNumber }) => {
-        const uid = serialNumber.replace(/:/g, "").toUpperCase();
-        void Promise.resolve(bindTappedBand(uid)).then(finish);
-      });
+      await reader.scan({ signal: controller.signal });
+      if (controller.signal.aborted || !mountedRef.current) return;
+      reader.addEventListener(
+        "reading",
+        ({ serialNumber }) => {
+          stopTap();
+          const uid = serialNumber.replace(/:/g, "").toUpperCase();
+          void Promise.resolve(bindTappedBand(uid)).then(finish);
+        },
+        { once: true, signal: controller.signal },
+      );
     } catch (error) {
+      if (controller.signal.aborted || !mountedRef.current) return;
+      stopTap();
       // NotAllowedError: the person (or Chrome's settings) refused NFC permission.
       if (error instanceof DOMException && error.name === "NotAllowedError") {
         setState("denied");
@@ -76,6 +110,7 @@ export default function PassPair() {
 
   function changeTab(tab: "tap" | "code") {
     if (tab === "tap" && !nfcSupported) return;
+    stopTap();
     setActiveTab(tab);
     setState("idle");
     setResult(null);
@@ -113,9 +148,15 @@ export default function PassPair() {
       <div>
       <div className="enter mx-auto mt-10 max-w-110">
       <div className={`${PANEL} p-6 sm:p-8`}>
-        {!bound ? <h2 className="font-display text-21 leading-tight font-medium">{activeTab === "tap" ? "Tap your band" : "Enter the desk code"}</h2> : null}
+        {passResource.status !== "loading" && !bound ? <h2 className="font-display text-21 leading-tight font-medium">{activeTab === "tap" ? "Tap your band" : "Enter the desk code"}</h2> : null}
 
-        {bound ? (
+        {passResource.status === "loading" ? (
+          <div aria-busy="true" aria-label="Checking your pass" className="space-y-4">
+            <MorphSkeleton width="50%" height="1.5rem" />
+            <MorphSkeleton width="100%" height="3rem" />
+            <MorphSkeleton width="80%" />
+          </div>
+        ) : bound ? (
           <div>
             <p className="text-13 font-medium text-muted-foreground">Already bound</p>
             <p className="mt-2 text-15 text-muted-foreground">

@@ -86,18 +86,29 @@ describe("slice 6 · invite and activation", () => {
 });
 
 describe("slice 6 · MFA enrolment and heartbeat", () => {
-  it("an organiser enrols a TOTP secret by confirming a code, then can step up", async () => {
+  it("an organiser enrols a TOTP secret by confirming a code, which steps up immediately and prevents replay", async () => {
     const start = await h.call<{ secret: string; otpauth_url: string }>("POST", "/auth/mfa/enrol", { token: organiser });
     expect(start.status).toBe(201);
     expect(start.body.otpauth_url).toContain("otpauth://totp/");
     expect(errCode((await h.call("POST", "/auth/mfa/enrol/confirm", { token: organiser, body: { code: "000000" } })).body)).toBe("INVALID_MFA_CODE");
     const code = totp(start.body.secret, h.clock.now());
-    expect((await h.call("POST", "/auth/mfa/enrol/confirm", { token: organiser, body: { code } })).status).toBe(200);
+    const confirmed = await h.call<TokenPair>("POST", "/auth/mfa/enrol/confirm", { token: organiser, body: { code } });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.principal.mfa).toBe(true);
+    expect(confirmed.body.principal.mfa_enrolled).toBe(true);
+
+    // Replaying the enrolment confirmation code at /auth/mfa/verify must be refused.
+    expect(errCode((await h.call("POST", "/auth/mfa/verify", { token: organiser, body: { code } })).body)).toBe("INVALID_MFA_CODE");
+
+    // The stepped-up token from /auth/mfa/enrol/confirm unlocks an MFA-guarded endpoint immediately (03 §3).
+    const reEnrol = await h.call<{ secret: string }>("POST", "/auth/mfa/enrol", { token: confirmed.body.access_token });
+    expect(reEnrol.status).toBe(201);
+
     h.clock.advance(31_000);
     const step = await h.call<TokenPair>("POST", "/auth/mfa/verify", { token: organiser, body: { code: totp(start.body.secret, h.clock.now()) } });
     expect(step.status).toBe(200);
     expect(step.body.principal.mfa).toBe(true);
-    // Re-enrolling an enrolled account needs a fresh step-up.
+    // Re-enrolling an enrolled account without a fresh step-up is refused.
     const plain = (await h.login(h.seed.emails.organiser)).access_token;
     expect(errCode((await h.call("POST", "/auth/mfa/enrol", { token: plain })).body)).toBe("MFA_REQUIRED");
   });

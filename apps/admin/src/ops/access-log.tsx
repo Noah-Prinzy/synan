@@ -20,7 +20,7 @@ import type { ScanResult } from "@synan/contracts/enums";
 import { SCAN_RESULT_COPY } from "@synan/contracts/copy";
 import { Button, Field, Select, TextInput, cn } from "@synan/ui/components";
 import { ResultChip, SignalShape, StatusDot, formatNumber, formatOffset, resultLabel } from "@synan/ui/data";
-import { CLOSED_EVENT, scanCursor, type OpsScan, type ScanLogQuery } from "@synan/mock/command";
+import type { OpsScan, ScanLogQuery } from "@synan/mock/command";
 import { Can, useSession } from "../access/session";
 import { EmptyState, ErrorState, GUTTER_X, LoadingState, PageHeader, ROW_ACTION, TIER_LABEL, TYPE, formatDate, linkClass, useDocumentTitle, zoneLabel } from "../kit";
 import { api, mode } from "../live/backend";
@@ -60,11 +60,11 @@ export default function AccessLogScreen() {
 /** D9: after the post-event purge the log is empty by design, and says so (03 §6). */
 function notLiveWords(event: CommandEvent) {
   if (event.state === "closed" || event.state === "archived") {
-    if (event.slug === CLOSED_EVENT.slug) {
+    if (event.purged_at) {
       return (
         <>
           Individual scan records for this event were deleted on{" "}
-          <span className="font-mono text-foreground">{formatDate(CLOSED_EVENT.purged_at, event.timezone)}</span>, as the retention policy requires, so this log is empty by
+          <span className="font-mono text-foreground">{formatDate(event.purged_at, event.timezone)}</span>, as the retention policy requires, so this log is empty by
           design. The event summary keeps the totals: attendance, gate throughput and alerts.
         </>
       );
@@ -72,6 +72,10 @@ function notLiveWords(event: CommandEvent) {
     return "Its scan records are kept until the scheduled purge, then deleted; the event summary keeps the totals. This log shows the live event's scans.";
   }
   return "The log fills from the first scan when doors open, and shows the live event's scans as they happen.";
+}
+
+function scanCursor(scan: Pick<OpsScan, "corrected_at" | "id">): string {
+  return `${scan.corrected_at}|${scan.id}`;
 }
 
 /* ------------------------------------------------------------------ query */

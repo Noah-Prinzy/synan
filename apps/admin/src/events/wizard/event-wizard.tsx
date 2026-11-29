@@ -13,11 +13,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { WIZARD_STEPS, type EventRecord, type VenueDetail, type WizardStep } from "@synan/mock/command";
+import type { EventRecord, VenueDetail, WizardStep } from "@synan/mock/command";
 import { buttonClass } from "@synan/ui/components";
 import { EmptyState, ErrorState, GUTTER_X, LoadingState, Notice, PageHeader, Stepper, errorCode, formatStamp, linkClass, useDocumentTitle } from "../../kit";
 import { configure } from "../../live/backend";
-import { STEP_LABEL, type StepContext, type WizardForms } from "./shared";
+import { STEP_LABEL, WIZARD_STEPS, type StepContext, type WizardForms } from "./shared";
 import { BasicsStep } from "./step-basics";
 import { VenueStep } from "./step-venue";
 import { AccessStep } from "./step-access";
