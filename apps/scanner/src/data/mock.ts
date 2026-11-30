@@ -15,7 +15,10 @@
  */
 import { base64urlEncode } from "@synan/contracts/qr";
 import type { AttendeeTier } from "@synan/contracts/enums";
-import { MockClock, MockRealtime, createPortalStore, type MockGate } from "@synan/mock";
+import { MockClock, MockRealtime, createPortalStore } from "@synan/mock";
+import type { Gate } from "@synan/scanner-core/types";
+
+export type { Gate };
 
 const clock = new MockClock();
 const portal = createPortalStore({ clock });
@@ -24,23 +27,6 @@ const realtime = new MockRealtime({ clock, portal });
 const passEvent = portal.passEvent().detail;
 
 export const EVENT = { id: passEvent.id, title: passEvent.title };
-
-export type Gate = MockGate & {
-  /** The shift at this gate, in device time (API mode: from the GET /me/assignments item). */
-  shift: { starts: string; ends: string; now: boolean };
-  roomName: string | null;
-  /** API mode only (data/api/runtime.ts): what the assignment, its checkpoint and its event say. */
-  api?: {
-    eventId: string;
-    eventTitle: string;
-    zoneId: string;
-    direction: "in" | "out" | "both";
-    assignmentId: string;
-    /** Server time, ms. */
-    shiftStart: number;
-    shiftEnd: number;
-  };
-};
 
 const roomName = (roomId: string | null) => passEvent.rooms.find((room) => room.room_id === roomId)?.name ?? null;
 

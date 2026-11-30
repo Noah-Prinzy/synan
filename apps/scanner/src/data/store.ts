@@ -10,46 +10,14 @@
 import { useSyncExternalStore } from "react";
 import { SCAN_RESULT_COPY } from "@synan/contracts/copy";
 import { QR_PREFIX_EMAIL, parseSignedQr } from "@synan/contracts/qr";
-import type { AttendeeTier, ScanResult } from "@synan/contracts/enums";
 import type { HandoverSummary } from "@synan/contracts/rest";
+import { STALE_MS } from "@synan/scanner-core/config";
+import { normaliseUid, shortUid, type Presented, type Scan } from "@synan/scanner-core/types";
 import { BANDS, QR_REFS, gateById, roomState, type Gate, type Holder } from "./mock";
 import { API_MODE } from "./api/config";
 import { runtime } from "./api/runtime";
 
-export interface Scan {
-  id: string;
-  /** Device time, ms. */
-  at: number;
-  gateId: string;
-  result: ScanResult;
-  medium: "qr" | "nfc";
-  /** Shown in mono: the band UID, or the code's type. */
-  identifier: string;
-  /** Who it is: the mock's demo holders only. ScanOutcome names nobody, by design (03 §5), so null on the real API. */
-  name: string | null;
-  tier: AttendeeTier | null;
-  /** Rooms this pass opens, for the ADMITTED chips. */
-  rooms: string[] | null;
-  /** "Last in 4 min ago" for ALREADY INSIDE. */
-  lastInAt: number | null;
-  offline: boolean;
-  synced: boolean;
-  /** An operator undid this admission (a correction record; the scan is never deleted). */
-  undone: boolean;
-  credential: string | null;
-  /** API mode: the server refused to record this scan (never counted, or not yet), with its reason. */
-  refused?: string | null;
-  /** API mode: until when (device ms) Undo can still succeed; null = not undoable. Unset on the mock (60 s from `at`). */
-  undoUntil?: number | null;
-  /** API mode: what became of an undo the server had to agree to, when it did not. */
-  undoNote?: string | null;
-  /** API mode: undone on this device before it was ever sent, so it is kept here and never sent. */
-  heldBack?: boolean;
-  /** API mode: counted under a shift that had already ended or been handed over. */
-  lateSynced?: boolean;
-  /** API mode: made by another staff member's earlier shift on this device. */
-  earlierShift?: boolean;
-}
+export { normaliseUid, shortUid, STALE_MS, type Presented, type Scan };
 
 interface State {
   gateId: string | null;
@@ -186,18 +154,6 @@ export function setForceOffline(value: boolean): void {
 
 const DEBOUNCE_MS = 60_000;
 
-export type Presented = { medium: "qr"; data: string } | { medium: "nfc"; uid: string };
-
-/** Normalise what a reader typed or Web NFC reported: "04:a2:9f…" → "04A29F…". */
-export function normaliseUid(raw: string): string | null {
-  const uid = raw.replace(/[\s:-]/g, "").toUpperCase();
-  return /^[0-9A-F]{8,32}$/.test(uid) ? uid : null;
-}
-
-export function shortUid(uid: string): string {
-  return uid.length > 8 ? `${uid.slice(0, 4)}…${uid.slice(-4)}` : uid;
-}
-
 function resolve(presented: Presented): { credential: string | null; holder: Holder | null; identifier: string; email: boolean } {
   if (presented.medium === "nfc") {
     return { credential: presented.uid, holder: BANDS[presented.uid] ?? null, identifier: shortUid(presented.uid), email: false };
@@ -332,9 +288,6 @@ if (typeof window !== "undefined" && !API_MODE) {
     if (queued().length > 0) void sync().catch(() => {});
   });
 }
-
-/** Allowlist older than the fail-open window (O-05: 15 minutes). */
-export const STALE_MS = 15 * 60_000;
 
 // API mode: the runtime writes the state the screens read (scans, sync, pass list, clock, link).
 if (API_MODE && typeof window !== "undefined") {

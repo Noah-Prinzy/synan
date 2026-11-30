@@ -1,0 +1,35 @@
+{
+  "name": "@synan/scanner-core",
+  "version": "0.1.0",
+  "description": "Platform-agnostic Gate Scanner engine: offline Ed25519 verification, allowlist decision logic, durable queue sync, REST client, and scan stream",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./config": "./src/config.ts",
+    "./crypto": "./src/crypto.ts",
+    "./noble": "./src/noble.ts",
+    "./decide": "./src/decide.ts",
+    "./storage": "./src/storage.ts",
+    "./queue": "./src/queue.ts",
+    "./client": "./src/client.ts",
+    "./stream": "./src/stream.ts",
+    "./runtime": "./src/runtime.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ed25519": "^3.2.0",
+    "@noble/hashes": "^2.4.0",
+    "@synan/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.7"
+  }
+}

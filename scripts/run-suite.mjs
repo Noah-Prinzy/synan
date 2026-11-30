@@ -25,6 +25,7 @@ import { annotate, mdTable, pnpm, ROOT, summary, textTable } from "./lib/util.mj
 
 export const SUITES = {
   contracts: { pkg: "@synan/contracts", args: [], about: "contracts (Zod schemas, role matrix)" },
+  "scanner-core": { pkg: "@synan/scanner-core", args: [], about: "platform-agnostic Gate Scanner core (Noble Ed25519, storage, runtime)" },
   db: { pkg: "@synan/db", args: [], about: "database package on PGlite (the real-PostgreSQL file skips itself)" },
   "api-memory": { pkg: "@synan/api", args: [], about: "API on the in-memory backend" },
   "api-pglite": { pkg: "@synan/api", args: ["--mode", "pglite"], about: "API on the SQL backend, PGlite" },

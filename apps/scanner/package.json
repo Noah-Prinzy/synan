@@ -15,6 +15,7 @@
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@synan/contracts": "workspace:*",
     "@synan/mock": "workspace:*",
+    "@synan/scanner-core": "workspace:*",
     "@synan/ui": "workspace:*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

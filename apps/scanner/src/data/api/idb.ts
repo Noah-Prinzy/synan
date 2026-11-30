@@ -12,6 +12,9 @@
  *      from the cached gate list where it says which shift covered them, else null (only their maker
  *      can send those, as before). Nothing is dropped or rewritten otherwise.
  */
+import type { QueueRecord, RecordState } from "@synan/scanner-core/queue";
+import type { ScanStorage } from "@synan/scanner-core/storage";
+
 export const DB_NAME = "synan-scanner";
 export const DB_VERSION = 2;
 
@@ -71,7 +74,7 @@ function migrateToV2(tx: IDBTransaction) {
   };
 }
 
-export class Idb {
+export class Idb implements ScanStorage {
   private constructor(private readonly db: IDBDatabase) {}
 
   static open(name = DB_NAME, factory: IDBFactory = indexedDB): Promise<Idb> {
@@ -163,5 +166,39 @@ export class Idb {
     const os = tx.objectStore(store);
     for (const k of keys) os.delete(k);
     await done(tx);
+  }
+
+  /* ------------------------------------------------ ScanStorage adapter */
+
+  getKv<T>(key: string): Promise<T | undefined> {
+    return this.get<T>(KV, key);
+  }
+
+  putKv(key: string, value: unknown): Promise<void> {
+    return this.put(KV, value, key);
+  }
+
+  addScan(record: QueueRecord): Promise<boolean> {
+    return this.add(SCANS, record);
+  }
+
+  allScans(): Promise<QueueRecord[]> {
+    return this.all<QueueRecord>(SCANS);
+  }
+
+  scansByState(state: RecordState): Promise<QueueRecord[]> {
+    return this.byIndex<QueueRecord>(SCANS, "state", state);
+  }
+
+  countScansByState(state: RecordState): Promise<number> {
+    return this.count(SCANS, "state", state);
+  }
+
+  updateScan(key: string, fn: (current: QueueRecord | undefined) => QueueRecord | undefined): Promise<QueueRecord | undefined> {
+    return this.update<QueueRecord>(SCANS, key, fn);
+  }
+
+  deleteScans(keys: string[]): Promise<void> {
+    return this.delete(SCANS, keys);
   }
 }
