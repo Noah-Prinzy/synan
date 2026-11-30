@@ -14,3 +14,7 @@ test-results/
 # End-to-end runs: builds, stack state, traces, screenshots, videos and the HTML report
 e2e/.stack/
 e2e/.results/
+# Expo CNG generated native projects & local build cache
+apps/scanner-mobile/.expo/
+apps/scanner-mobile/android/
+apps/scanner-mobile/ios/

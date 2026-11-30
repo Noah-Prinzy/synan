@@ -1,0 +1,42 @@
+{
+  "name": "@synan/scanner-mobile",
+  "version": "0.1.0",
+  "description": "Offline-first React Native (Expo CNG) Gate Scanner for Synan access control",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@react-native-community/netinfo": "^12.0.1",
+    "@synan/contracts": "workspace:*",
+    "@synan/scanner-core": "workspace:*",
+    "expo": "~58.1.0",
+    "expo-audio": "~58.0.12",
+    "expo-camera": "~58.0.14",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-dev-client": "~58.0.22",
+    "expo-haptics": "~58.0.8",
+    "expo-keep-awake": "~58.0.4",
+    "expo-secure-store": "~58.0.3",
+    "expo-sqlite": "~58.0.18",
+    "expo-status-bar": "~58.0.5",
+    "react": "^19.3.0",
+    "react-native": "0.88.1",
+    "react-native-nfc-manager": "^4.3.0",
+    "react-native-safe-area-context": "^5.11.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.2.0",
+    "babel-preset-expo": "~58.0.27",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.7"
+  }
+}

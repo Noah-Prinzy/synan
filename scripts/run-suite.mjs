@@ -30,6 +30,7 @@ export const SUITES = {
   "api-memory": { pkg: "@synan/api", args: [], about: "API on the in-memory backend" },
   "api-pglite": { pkg: "@synan/api", args: ["--mode", "pglite"], about: "API on the SQL backend, PGlite" },
   scanner: { pkg: "@synan/scanner", args: [], about: "Gate Scanner offline core" },
+  "scanner-mobile": { pkg: "@synan/scanner-mobile", args: [], about: "Gate Scanner mobile adapters (SQLite, SecureStore, NFC, theme)" },
   attendee: { pkg: "@synan/attendee", args: [], about: "Attendee Portal (API client, screens' logic)" },
   admin: { pkg: "@synan/admin", args: [], about: "Admin Console (API client, screens' logic)" },
   "realpg-db": { pkg: "@synan/db", args: ["--mode", "realpg"], realPg: true, about: "the whole db suite on a real PostgreSQL server" },

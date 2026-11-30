@@ -21,8 +21,8 @@ import { ROOT, pnpm, textTable } from "./lib/util.mjs";
 const quick = process.argv.includes("--quick");
 const node = (script, ...args) => () => spawnSync(process.execPath, [script, ...args], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
 const suites = quick
-  ? ["contracts", "scanner-core", "scanner", "attendee", "admin", "api-memory"]
-  : ["contracts", "scanner-core", "scanner", "attendee", "admin", "db", "api-memory", "api-pglite"];
+  ? ["contracts", "scanner-core", "scanner", "scanner-mobile", "attendee", "admin", "api-memory"]
+  : ["contracts", "scanner-core", "scanner", "scanner-mobile", "attendee", "admin", "db", "api-memory", "api-pglite"];
 
 const steps = [
   ["Lockfile in sync (pnpm install --frozen-lockfile)", () => pnpm(["install", "--frozen-lockfile", "--prefer-offline"])],
