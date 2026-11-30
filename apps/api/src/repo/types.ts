@@ -831,6 +831,8 @@ export interface Repos {
   fixtures: FixtureWriter;
   /** Which implementation this is, for logs and tests. */
   kind: "memory" | "drizzle";
+  /** Readiness probe: confirms the backing database answers a trivial query. */
+  ping?(): Promise<void>;
   close?(): Promise<void>;
 }
 

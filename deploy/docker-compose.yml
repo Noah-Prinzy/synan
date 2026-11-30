@@ -1,0 +1,176 @@
+# Synan Backend Stack — tuned for a GCP Always Free e2-micro VM (1 GB RAM + 2 GB swap)
+# and ready to scale vertically to e2-small / e2-medium on live event days.
+#
+# Run from the repository root:
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env.prod up -d --build
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-synan}
+      POSTGRES_USER: ${POSTGRES_USER:-synan_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - max_connections=60
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-synan_admin} -d ${POSTGRES_DB:-synan}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    image: synan-api:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+      DATABASE_ADMIN_URL: postgres://${POSTGRES_USER:-synan_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      PG_API_PASSWORD: ${PG_API_PASSWORD:?PG_API_PASSWORD is required}
+      PG_VAULT_PASSWORD: ${PG_VAULT_PASSWORD:?PG_VAULT_PASSWORD is required}
+      PG_SCAN_PASSWORD: ${PG_SCAN_PASSWORD:?PG_SCAN_PASSWORD is required}
+      PG_JOBS_PASSWORD: ${PG_JOBS_PASSWORD:?PG_JOBS_PASSWORD is required}
+    command: ["pnpm", "--filter", "@synan/db", "db:init"]
+
+  api:
+    image: synan-api:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=256
+      HOST: 0.0.0.0
+      PORT: 5180
+      TRUST_PROXY: "1"
+      REPO: postgres
+      SEED: none
+      DATABASE_URL: postgres://synan_api:${PG_API_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DATABASE_VAULT_URL: postgres://synan_vault:${PG_VAULT_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DATABASE_SCAN_URL: postgres://synan_scan:${PG_SCAN_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DB_DATA_KEYS: ${DB_DATA_KEYS:?DB_DATA_KEYS is required}
+      DB_DATA_KEY_ACTIVE: ${DB_DATA_KEY_ACTIVE:-k1}
+      DB_BLIND_INDEX_KEYS: ${DB_BLIND_INDEX_KEYS:?DB_BLIND_INDEX_KEYS is required}
+      DB_BLIND_INDEX_KEY_ACTIVE: ${DB_BLIND_INDEX_KEY_ACTIVE:-bi1}
+      ACCESS_TOKEN_PRIVATE_JWK: ${ACCESS_TOKEN_PRIVATE_JWK:?ACCESS_TOKEN_PRIVATE_JWK is required}
+      SCRYPT_LOG_N: ${SCRYPT_LOG_N:-16}
+      API_PUBLIC_ORIGIN: https://${API_DOMAIN:?API_DOMAIN is required}
+      ATTENDEE_APP_ORIGIN: ${WEB_ORIGIN:?WEB_ORIGIN is required}
+      ADMIN_APP_URL: ${WEB_ORIGIN}/admin
+      SCANNER_APP_URL: ${WEB_ORIGIN}/scan
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS is required}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-brevo}
+      BREVO_API_KEY: ${BREVO_API_KEY:?BREVO_API_KEY is required}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:?MAIL_FROM_EMAIL is required}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Synan}
+      REPORT_STORAGE_DIR: /data/reports
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Platform Admin}
+    volumes:
+      - report_data:/data/reports
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5180/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  worker:
+    image: synan-api:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["pnpm", "--filter", "@synan/api", "worker"]
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=192
+      REPO: postgres
+      SEED: none
+      DATABASE_URL: postgres://synan_api:${PG_API_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DATABASE_VAULT_URL: postgres://synan_vault:${PG_VAULT_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DATABASE_SCAN_URL: postgres://synan_scan:${PG_SCAN_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DATABASE_JOBS_URL: postgres://synan_jobs:${PG_JOBS_PASSWORD}@postgres:5432/${POSTGRES_DB:-synan}
+      DB_DATA_KEYS: ${DB_DATA_KEYS:?DB_DATA_KEYS is required}
+      DB_DATA_KEY_ACTIVE: ${DB_DATA_KEY_ACTIVE:-k1}
+      DB_BLIND_INDEX_KEYS: ${DB_BLIND_INDEX_KEYS:?DB_BLIND_INDEX_KEYS is required}
+      DB_BLIND_INDEX_KEY_ACTIVE: ${DB_BLIND_INDEX_KEY_ACTIVE:-bi1}
+      ACCESS_TOKEN_PRIVATE_JWK: ${ACCESS_TOKEN_PRIVATE_JWK:?ACCESS_TOKEN_PRIVATE_JWK is required}
+      API_PUBLIC_ORIGIN: https://${API_DOMAIN:?API_DOMAIN is required}
+      ATTENDEE_APP_ORIGIN: ${WEB_ORIGIN:?WEB_ORIGIN is required}
+      ADMIN_APP_URL: ${WEB_ORIGIN}/admin
+      SCANNER_APP_URL: ${WEB_ORIGIN}/scan
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS is required}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-brevo}
+      BREVO_API_KEY: ${BREVO_API_KEY:?BREVO_API_KEY is required}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:?MAIL_FROM_EMAIL is required}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Synan}
+      REPORT_STORAGE_DIR: /data/reports
+    volumes:
+      - report_data:/data/reports
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pg_data:
+  report_data:
+  caddy_data:
+  caddy_config:

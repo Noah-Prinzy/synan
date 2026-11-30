@@ -18,6 +18,10 @@ export type AnyTx = PgTransaction<PgQueryResultHKT, Schema, ExtractTablesWithRel
 export interface CreateDbOptions {
   /** Pool size. Default 10. */
   max?: number;
+  /** Statement timeout in ms (default 30_000; 0 disables). */
+  statementTimeoutMs?: number;
+  /** Connection acquire timeout in ms (default 10_000). */
+  connectionTimeoutMs?: number;
   /** Log SQL to stdout. */
   logger?: boolean;
   /**
@@ -39,7 +43,12 @@ const logIdleError = (e: Error) => console.error(`[db] idle connection failed: $
  *   await db.$client.end();
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): Db {
-  const pool = new pg.Pool({ connectionString, max: options.max ?? 10 });
+  const pool = new pg.Pool({
+    connectionString,
+    max: options.max ?? 10,
+    connectionTimeoutMillis: options.connectionTimeoutMs ?? 10_000,
+    ...(options.statementTimeoutMs !== 0 ? { statement_timeout: options.statementTimeoutMs ?? 30_000 } : {}),
+  });
   // The listener gets only the error, never the client (whose settings include the password).
   pool.on("error", (e) => (options.onIdleError ?? logIdleError)(e));
   return drizzle(pool, { schema, logger: options.logger ?? false }) as Db;

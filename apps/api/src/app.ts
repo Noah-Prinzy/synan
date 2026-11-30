@@ -10,6 +10,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { ContractError, ERROR_COPY, type ApiError } from "@synan/contracts/errors";
 import { endpoints, type EndpointDef } from "@synan/contracts/rest";
 import { API_BASE_PATH } from "@synan/contracts/common";
+import { API_BRAND } from "./brand.js";
 import { loadConfig, validateConfig, type Config } from "./config.js";
 import { AlertService } from "./domain/alerts.js";
 import { AuditService } from "./domain/audit.js";
@@ -37,7 +38,7 @@ import { attendeeSelfRoutes } from "./routes/attendee-self.js";
 import { RateLimiter } from "./http/rate-limit.js";
 import { mountNotImplemented } from "./http/route.js";
 import { systemClock, type Clock } from "./lib/clock.js";
-import { ConsoleMailer, MemoryMailer, type Mailer } from "./lib/mailer.js";
+import { BrevoMailer, ConsoleMailer, MemoryMailer, type Mailer } from "./lib/mailer.js";
 import { attachWebSockets } from "./realtime/ws-server.js";
 import { TelemetryHub } from "./realtime/telemetry-hub.js";
 import { createCipher, createJobs, describeError, devKeyProvider, EnvKeyProvider, type Cipher } from "@synan/db";
@@ -172,7 +173,18 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<RunningApp
   const clock = opts.clock ?? systemClock;
   const ownsRepos = !opts.repos;
   const repos = opts.repos ?? (await createRepos(config));
-  const mailer = opts.mailer ?? (config.mailTransport === "memory" ? new MemoryMailer() : new ConsoleMailer());
+  const mailer =
+    opts.mailer ??
+    (config.mailTransport === "brevo"
+      ? new BrevoMailer({
+          apiKey: config.brevoApiKey!,
+          fromEmail: config.mailFromEmail!,
+          fromName: config.mailFromName,
+          endpoint: config.brevoApiUrl,
+        })
+      : config.mailTransport === "memory"
+        ? new MemoryMailer()
+        : new ConsoleMailer());
 
   const keys = new KeyService(repos.signingKeys, clock);
   await keys.init();
@@ -242,6 +254,20 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<RunningApp
   x.use(`${API_BASE_PATH}/carriers/import`, express.json({ limit: "1mb" })); // up to 10,000 identifiers
   x.use(`${API_BASE_PATH}/venues/:id/layout`, express.json({ limit: "1mb" })); // a whole layout: up to 500 zones, 2,000 rooms
   x.use(express.json({ limit: "64kb" }));
+
+  // Liveness and readiness probes for reverse proxies and container orchestrators (outside /api/v1).
+  x.get("/healthz", (_req, res) => {
+    res.status(200).json({ ok: true, service: API_BRAND.serviceName });
+  });
+  x.get("/readyz", async (_req, res) => {
+    try {
+      await repos.ping?.();
+      res.status(200).json({ ok: true, service: API_BRAND.serviceName, repo: repos.kind });
+    } catch (err) {
+      console.error(`[api] readiness check failed: ${describeError(err)}`);
+      res.status(503).json({ ok: false, service: API_BRAND.serviceName, error: "database unavailable" });
+    }
+  });
 
   authRoutes(x, ctx);
   eventRoutes(x, ctx);

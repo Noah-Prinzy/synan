@@ -76,8 +76,16 @@ export interface Config {
    * Never `true` (that trusts a client-supplied X-Forwarded-For entirely).
    */
   trustProxy: false | number | string[];
-  /** Dev-only: log emails to the console. */
-  mailTransport: "console" | "memory";
+  /** Mail delivery transport: console (dev only), memory (tests), or brevo (production HTTPS API). */
+  mailTransport: "console" | "memory" | "brevo";
+  /** Brevo API key (required when MAIL_TRANSPORT=brevo). */
+  brevoApiKey: string | null;
+  /** Verified sender email address (required when MAIL_TRANSPORT=brevo). */
+  mailFromEmail: string | null;
+  /** Sender display name for outbound emails. */
+  mailFromName: string;
+  /** Brevo transactional API endpoint (default https://api.brevo.com/v3/smtp/email). */
+  brevoApiUrl: string;
   /** A transport call that takes longer counts as a failed attempt (it is retried). At most 60 s (half the claim lease). */
   mailSendTimeoutMs: number;
   rateLimits: { authPerMin: number; scanPerMin: number; resendPerHour: number };
@@ -192,6 +200,13 @@ export function validateConfig(c: Config): Config {
   appUrl("SCANNER_APP_URL", c.scannerAppUrl);
   if (typeof c.trustProxy === "number") range("TRUST_PROXY", c.trustProxy, 1, 10);
   if (c.repo === "postgres" && !c.databaseUrl) throw new ConfigError("DATABASE_URL is required with REPO=postgres");
+  if (c.mailTransport === "brevo") {
+    if (!c.brevoApiKey?.trim()) throw new ConfigError("BREVO_API_KEY is required when MAIL_TRANSPORT=brevo");
+    if (!c.mailFromEmail?.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.mailFromEmail.trim())) {
+      throw new ConfigError(`MAIL_FROM_EMAIL must be a valid email address when MAIL_TRANSPORT=brevo, got "${c.mailFromEmail ?? ""}"`);
+    }
+    appUrl("BREVO_API_URL", c.brevoApiUrl);
+  }
   if (c.production) {
     if (c.seed === "dev") throw new ConfigError("SEED=dev is not allowed in production");
     // Where links and tokens are sent, and whom the API answers: TLS only in production (03 §3 Transport).
@@ -202,11 +217,19 @@ export function validateConfig(c: Config): Config {
     https("SCANNER_APP_URL", c.scannerAppUrl);
     https("ATTENDEE_APP_ORIGIN", c.attendeeAppOrigin);
     https("API_PUBLIC_ORIGIN", c.publicApiOrigin);
+    if (c.mailTransport === "brevo") https("BREVO_API_URL", c.brevoApiUrl);
     if (c.allowedOrigins.length === 0) throw new ConfigError("ALLOWED_ORIGINS is required in production");
     for (const o of c.allowedOrigins) https("ALLOWED_ORIGINS", o);
     if (c.mailTransport === "console") throw new ConfigError("MAIL_TRANSPORT=console would write sign-in links to the log in production");
   }
   return c;
+}
+
+function parseMailTransport(v: string | undefined): Config["mailTransport"] {
+  const s = (v ?? "").trim().toLowerCase();
+  if (s === "" || s === "console") return "console";
+  if (s === "memory" || s === "brevo") return s;
+  throw new ConfigError(`MAIL_TRANSPORT must be console, memory, or brevo, got "${v}"`);
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): Config {
@@ -256,7 +279,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: readonly 
     pgliteDataDir: env.PGLITE_DATA_DIR || null,
     seed: env.SEED === "dev" || argv.includes("--seed=dev") ? "dev" : "none",
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
-    mailTransport: env.MAIL_TRANSPORT === "memory" ? "memory" : "console",
+    mailTransport: parseMailTransport(env.MAIL_TRANSPORT),
+    brevoApiKey: env.BREVO_API_KEY?.trim() || null,
+    mailFromEmail: env.MAIL_FROM_EMAIL?.trim() || null,
+    mailFromName: env.MAIL_FROM_NAME?.trim() || "Synan",
+    brevoApiUrl: (env.BREVO_API_URL?.trim() || "https://api.brevo.com/v3/smtp/email").replace(/\/+$/, ""),
     mailSendTimeoutMs: int(env, "MAIL_SEND_TIMEOUT_MS", 30_000),
     rateLimits: {
       authPerMin: int(env, "RATE_AUTH_PER_MIN", 10),

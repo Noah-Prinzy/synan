@@ -3,11 +3,11 @@
   "suites": {
     "contracts": 22,
     "db": 230,
-    "api-memory": 437,
-    "api-pglite": 437,
+    "api-memory": 441,
+    "api-pglite": 441,
     "scanner": 87,
     "realpg-db": 242,
-    "realpg-api": 447,
+    "realpg-api": 451,
     "attendee": 117,
     "admin": 135,
     "e2e": 33

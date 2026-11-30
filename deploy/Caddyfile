@@ -1,0 +1,12 @@
+# Caddy v2 reverse proxy for Synan API & WebSockets.
+# Automatically provisions and renews Let's Encrypt HTTPS certificates for {$API_DOMAIN}
+# (e.g. 34-123-45-67.sslip.io or api.yourdomain.com).
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy api:5180 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+}

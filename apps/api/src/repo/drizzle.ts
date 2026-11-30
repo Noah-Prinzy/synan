@@ -398,6 +398,9 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
 
   return {
     kind: "drizzle",
+    async ping() {
+      await db.execute(sql`select 1`);
+    },
     deskCodes: {
       async create(i) {
         return createDeskCode(db, cipher, { carrierIdentifier: i.bandIdentifier, createdBy: i.createdBy, ttlMinutes: 10, now: i.now });
