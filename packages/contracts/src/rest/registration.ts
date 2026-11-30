@@ -16,13 +16,15 @@ export const ProfileValues = z.record(z.string(), z.union([z.string().max(2000),
 export const RegisterUserRequest = z.object({
   email: Email,
   full_name: z.string().min(1).max(200),
-  /** Event the self-service registration is for (Ordinary tier only). */
+  /** Event the self-service registration is for (Ordinary tier, or VIP pending organiser approval). */
   event_slug: Slug,
   profile: ProfileValues.default({}),
   /** Separate, unticked-by-default consent row (03 §5). */
   zone_presence_consent: z.boolean(),
   /** Additive: optional phone number, held encrypted in the identity vault. */
   phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,24}$/).optional(),
+  /** Additive (roadmap fault 4): request VIP access; registration starts pending_approval with no pass until approved. */
+  request_vip: z.boolean().optional(),
 });
 /**
  * The same answer for a known and an unknown address. The registration is kept pending, tied to the
@@ -47,12 +49,14 @@ export const Registration = z.object({
 });
 export type Registration = z.infer<typeof Registration>;
 
-/** Note: no `tier` field. Tier is decided by the path (self-service → ORDINARY, etc.). */
+/** Note: no `tier` field. Tier is decided by the path (self-service → ORDINARY, or VIP pending approval when `request_vip` is true). */
 export const CreateRegistration = z
   .object({
     event_id: Id,
     profile: ProfileValues.default({}),
     zone_presence_consent: z.boolean(),
+    /** Additive (roadmap fault 4): request VIP access; enters the organiser approval queue with no pass until approved. */
+    request_vip: z.boolean().optional(),
   })
   .strict();
 
@@ -75,6 +79,8 @@ export const RegistrationRow = Registration.extend({
   carrier_id: Id.nullable().optional(),
   /** Additive: when the pass email last went out (the newest emailed code); null when never, or no address. */
   pass_sent_at: IsoDateTime.nullable().optional(),
+  /** Additive (roadmap fault 1): this registration's own answers to the event's custom questions (operators only). */
+  answers: ProfileValues.optional(),
 });
 export type RegistrationRow = z.infer<typeof RegistrationRow>;
 /**
@@ -96,6 +102,13 @@ export const EventRegistrationsQuery = PageQuery.extend({
 });
 
 export const ChangeTier = z.object({ tier: AttendeeTier, reason: z.string().min(3).max(500) });
+
+/** Operator approval/rejection of a pending_approval registration (VIP approval queue, roadmap fault 4). */
+export const RegistrationDecision = z.object({
+  decision: z.enum(["approve", "reject"]),
+  reason: z.string().trim().min(3).max(500).optional(),
+});
+export type RegistrationDecision = z.infer<typeof RegistrationDecision>;
 
 export const CreateInvitations = z.object({
   event_id: Id,
@@ -193,6 +206,8 @@ export const registrationEndpoints = {
   /** Desk clerks: only events of their current desk assignment, and no check-in time (D-23). */
   eventRegistrations: endpoint({ method: "GET", path: "/events/:id/registrations", access: ["admin", "organiser", "supervisor", "desk_clerk"], params: IdParam, query: EventRegistrationsQuery, response: pageOf(RegistrationRow).extend({ total: z.number().int().min(0).optional() }) }),
   changeTier: endpoint({ method: "PATCH", path: "/registrations/:id/tier", access: OPERATORS, mfa: true, audited: true, params: IdParam, body: ChangeTier, response: Registration }),
+  /** Approve or reject a pending_approval registration (VIP approval queue, MFA + audited). */
+  decideRegistration: endpoint({ method: "POST", path: "/registrations/:id/decision", access: OPERATORS, mfa: true, audited: true, params: IdParam, body: RegistrationDecision, response: Registration }),
   createInvitations: endpoint({ method: "POST", path: "/invitations", access: OPERATORS, audited: true, body: CreateInvitations, response: z.object({ items: z.array(InvitationRow), rejected: z.array(BatchItemRejection) }), status: 201 }),
   /** @deprecated The token sits in the request line here; use `rsvpWithToken` (POST /invitations/rsvp). Kept working. */
   rsvp: endpoint({ method: "POST", path: "/invitations/:token/rsvp", access: PUBLIC, rateLimit: "auth", params: InvitationTokenParam, body: RsvpRequest, response: z.object({ registration: Registration.nullable() }) }),

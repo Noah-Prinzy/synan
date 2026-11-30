@@ -373,7 +373,17 @@ export function staffRoutes(x: Express, app: AppContext) {
     }
     if (!(await app.repos.users.confirmMfaEnrolment(ctx!.sub, new Date(now)))) throw new ContractError("CONFLICT", "The enrolment changed; start again.");
     await audit(ctx!.sub, "user.mfa_enrol", `user:${ctx!.sub}`, {});
-    // Completes set-up AND counts as a fresh step-up, marking the TOTP step spent (03 §3).
+    // Completes set-up AND counts as a fresh step-up, marking the TOTP step spent and minting 8 recovery codes (03 §3, fault 22).
     return app.auth.completeMfaEnrolment(ctx!, step, clientOf(req, ip));
+  });
+
+  mount(x, app, endpoints.mfaRecoveryStatus, async ({ ctx }) => ({
+    remaining: await app.repos.users.countMfaRecoveryCodes(ctx!.sub),
+  }));
+
+  mount(x, app, endpoints.mfaRecoveryRegenerate, async ({ ctx }) => {
+    const out = await app.auth.regenerateRecoveryCodes(ctx!);
+    await audit(ctx!.sub, "user.mfa_recovery_regenerate", `user:${ctx!.sub}`, { remaining: out.remaining });
+    return out;
   });
 }

@@ -85,6 +85,11 @@ import {
   startMfaEnrolment,
   readPendingMfaSecret,
   confirmMfaEnrolment,
+  replaceMfaRecoveryCodes,
+  consumeMfaRecoveryCode,
+  countUnusedMfaRecoveryCodes,
+  encryptRegistrationAnswers,
+  decryptRegistrationAnswers,
   searchAttendeesDecrypted,
   enqueueWebhookEvent,
   claimWebhookDeliveries,
@@ -145,6 +150,7 @@ import type {
   CredentialRow,
   EventRow,
   GateRateRollupRow,
+  RegistrationRow,
   Repos,
   TxScope,
   RoomRow,
@@ -264,12 +270,8 @@ const toEvent = (r: typeof events.$inferSelect): EventRow => ({
   contact_name: r.contact_name,
   contact_email: r.contact_email,
 });
-const toZone =(z: typeof zones.$inferSelect) => ({
+const toZone = (z: typeof zones.$inferSelect) => ({
   id: z.id, venue_id: z.venue_id, name: z.name, floor: z.floor, geometry_jsonb: z.geometry_jsonb ?? null, sort_order: z.sort_order,
-});
-const toRegistration = (r: typeof registrations.$inferSelect) => ({
-  id: r.id, event_id: r.event_id, attendee_id: r.attendee_id, tier: r.tier, state: r.state,
-  zone_presence_consent_at: r.zone_presence_consent_at, checked_in_at: r.checked_in_at, created_at: r.created_at,
 });
 const toCredential = (r: typeof credentials.$inferSelect): CredentialRow => ({
   id: r.id,
@@ -395,6 +397,14 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
   const toWebhook = (w: typeof webhook_endpoints.$inferSelect): WebhookEndpointRow => ({
     id: w.id, org_id: w.org_id, url: w.url, secret: cipher.decrypt(w.secret, webhookCtx(w.id)), events: w.events, active: w.active, created_at: w.created_at,
   });
+  const toRegistration = (r: typeof registrations.$inferSelect): RegistrationRow => {
+    const answers = decryptRegistrationAnswers(cipher, r.id, r.answers_enc);
+    return {
+      id: r.id, event_id: r.event_id, attendee_id: r.attendee_id, tier: r.tier, state: r.state,
+      zone_presence_consent_at: r.zone_presence_consent_at, checked_in_at: r.checked_in_at, created_at: r.created_at,
+      ...(Object.keys(answers).length ? { answers } : {}),
+    };
+  };
 
   return {
     kind: "drizzle",
@@ -668,6 +678,15 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
       async confirmMfaEnrolment(id, now) {
         return confirmMfaEnrolment(db, cipher, id, now);
       },
+      async replaceMfaRecoveryCodes(id, hashes, now) {
+        await replaceMfaRecoveryCodes(db, id, hashes, now);
+      },
+      async consumeMfaRecoveryCode(id, hash, now) {
+        return consumeMfaRecoveryCode(db, id, hash, now);
+      },
+      async countMfaRecoveryCodes(id) {
+        return countUnusedMfaRecoveryCodes(db, id);
+      },
     },
 
     attendees: {
@@ -940,12 +959,7 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
 
     registrations: {
       async byId(id) {
-        return one(
-          (await db.select().from(registrations).where(eq(registrations.id, id)).limit(1)).map((r) => ({
-            id: r.id, event_id: r.event_id, attendee_id: r.attendee_id, tier: r.tier, state: r.state,
-            zone_presence_consent_at: r.zone_presence_consent_at, checked_in_at: r.checked_in_at, created_at: r.created_at,
-          })),
-        );
+        return one((await db.select().from(registrations).where(eq(registrations.id, id)).limit(1)).map(toRegistration));
       },
       async markCheckedIn(id, at) {
         await db.update(registrations).set({ checked_in_at: at }).where(and(eq(registrations.id, id), isNull(registrations.checked_in_at)));
@@ -960,11 +974,20 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
         return (await db.select().from(registrations).where(eq(registrations.event_id, eventId))).map(toRegistration);
       },
       async insert(r) {
-        const rows = await db.insert(registrations).values({ ...r, invitation_id: r.invitation_id ?? null }).onConflictDoNothing().returning({ id: registrations.id });
+        const { answers, invitation_id, ...rest } = r;
+        const answers_enc = encryptRegistrationAnswers(cipher, r.id, answers);
+        const rows = await db
+          .insert(registrations)
+          .values({ ...rest, invitation_id: invitation_id ?? null, answers_enc })
+          .onConflictDoNothing()
+          .returning({ id: registrations.id });
         return rows.length === 1 ? "ok" : "duplicate";
       },
       async update(id, patch) {
-        const [r] = await db.update(registrations).set({ ...patch, updated_at: sql`now()` }).where(eq(registrations.id, id)).returning();
+        const { answers, ...rest } = patch;
+        const set: Record<string, unknown> = { ...rest, updated_at: sql`now()` };
+        if (answers !== undefined) set.answers_enc = encryptRegistrationAnswers(cipher, id, answers);
+        const [r] = await db.update(registrations).set(set).where(eq(registrations.id, id)).returning();
         if (!r) throw new Error(`registration ${id} not found`);
         return toRegistration(r);
       },

@@ -59,7 +59,15 @@ export const EmailLinkAccepted = z.object({ accepted: z.literal(true) });
 export const VerifyRequest = z.object({ token: z.string().min(16).max(512) });
 export type VerifyRequest = z.infer<typeof VerifyRequest>;
 
-export const MfaVerifyRequest = z.object({ code: z.string().regex(/^\d{6}$/) });
+export const MfaVerifyRequest = z
+  .object({
+    code: z.string().regex(/^\d{6}$/).optional(),
+    /** Single-use recovery code (`XXXX-XXXX-XXXX`, dashes optional) when the authenticator is unavailable. */
+    recovery_code: z.string().trim().min(8).max(32).optional(),
+  })
+  .refine((v) => Boolean(v.code) !== Boolean(v.recovery_code), {
+    message: "Provide either a 6-digit authenticator code or a recovery code.",
+  });
 export type MfaVerifyRequest = z.infer<typeof MfaVerifyRequest>;
 
 export const WsTicketRequest = z.object({

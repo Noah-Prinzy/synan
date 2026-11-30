@@ -121,11 +121,17 @@ export interface AdminAuth {
   onStepUp(handler: StepUpHandler): () => void;
   /** How each prompt ended (accepted, or failed with no retry to follow). */
   onStepUpSettled(listener: (outcome: StepUpOutcome) => void): () => void;
-  /** Enrolment (no authenticator yet): POST /auth/mfa/enrol, then /auth/mfa/enrol/confirm (which also steps up). */
+  /** Enrolment (no authenticator yet): POST /auth/mfa/enrol, then /auth/mfa/enrol/confirm (which also steps up & issues recovery codes). */
   startEnrolment(): Promise<{ secret: string; otpauth_url: string; expires_at: string }>;
-  confirmEnrolment(code: string): Promise<OperatorSession>;
+  confirmEnrolment(code: string): Promise<{ session: OperatorSession; recoveryCodes: string[] }>;
   /** Step up now, without waiting for a refusal (e.g. before a series of privileged actions). */
   stepUp(code: string): Promise<OperatorSession>;
+  /** Step up with a single-use recovery code when the authenticator app is unavailable. */
+  stepUpWithRecoveryCode(recoveryCode: string): Promise<OperatorSession>;
+  /** Remaining unused MFA recovery codes for this account. */
+  recoveryStatus(): Promise<{ remaining: number }>;
+  /** Replaces all MFA recovery codes with 8 fresh single-use codes (requires fresh MFA). */
+  regenerateRecoveryCodes(): Promise<{ recovery_codes: string[]; remaining: number }>;
 }
 
 export interface RealBackend {
@@ -209,6 +215,9 @@ export function createRealBackend(baseUrl: string, options: RealBackendOptions =
       startEnrolment: () => client.call("mfaEnrol", {}, { noStepUp: true }),
       confirmEnrolment: (code) => client.confirmEnrolment(code),
       stepUp: (code) => client.stepUp(code),
+      stepUpWithRecoveryCode: (recoveryCode) => client.stepUpWithRecoveryCode(recoveryCode),
+      recoveryStatus: () => client.call("mfaRecoveryStatus"),
+      regenerateRecoveryCodes: () => client.call("mfaRecoveryRegenerate"),
     },
     client,
     close() {

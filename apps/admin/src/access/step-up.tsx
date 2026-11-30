@@ -14,7 +14,7 @@
  * Loaded lazily, and only when live/backend.ts runs on the real API.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionButton, Button, Dialog } from "@synan/ui/components";
+import { ActionButton, Button, Dialog, Field, TextInput } from "@synan/ui/components";
 import { STEP_UP_ATTEMPTS, type OperatorSession, type StepUpAnswer, type StepUpRequest } from "../api";
 import { errorCode, errorCopy, noAnswer } from "../kit/errors";
 import { auth } from "../live/backend";
@@ -29,6 +29,7 @@ const ACTION: Partial<Record<string, string>> = {
   exportReport: "Exporting a report",
   createReportSchedule: "Scheduling a report",
   changeTier: "Changing an attendee's tier",
+  decideRegistration: "Deciding a VIP registration",
   rebindCarrier: "Replacing a wristband",
   resend: "Resending a pass",
   clearReview: "Clearing a pass under review",
@@ -44,6 +45,7 @@ const ACTION: Partial<Record<string, string>> = {
   processDataRequest: "Processing a data request",
   rejectDataRequest: "Declining a data request",
   mfaEnrol: "Setting up a new authenticator",
+  mfaRecoveryRegenerate: "Replacing your recovery codes",
 };
 
 const actionOf = (operation: string | null) => (operation ? (ACTION[operation] ?? "This action") : null);
@@ -137,6 +139,10 @@ export default function StepUpHost() {
           setView({ kind: "checking", operation: operation ?? "" });
           reply({ code });
         }}
+        onRecoveryCode={(recoveryCode) => {
+          setView({ kind: "checking", operation: operation ?? "" });
+          reply({ recoveryCode });
+        }}
         onCancel={cancel}
       />
     );
@@ -208,20 +214,31 @@ function CodeStep({
   request,
   checking,
   onCode,
+  onRecoveryCode,
   onCancel,
 }: {
   request: StepUpRequest | null;
   checking: boolean;
   onCode: (code: string) => void;
+  onRecoveryCode: (recoveryCode: string) => void;
   onCancel: () => void;
 }) {
+  const [mode, setMode] = useState<"totp" | "recovery">("totp");
   const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState("");
   const input = useRef<CodeInputHandle>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    if (mode === "totp") input.current?.focus();
+  }, [mode]);
   const refused = request?.problem ?? null;
   const left = request ? STEP_UP_ATTEMPTS - request.attempt + 1 : STEP_UP_ATTEMPTS;
   const submit = (value = code) => {
-    if (value.length === CODE_LENGTH && !checking) onCode(value);
+    if (checking) return;
+    if (mode === "recovery") {
+      if (recovery.trim().length >= 8) onRecoveryCode(recovery.trim());
+      return;
+    }
+    if (value.length === CODE_LENGTH) onCode(value);
   };
 
   return (
@@ -233,30 +250,68 @@ function CodeStep({
       }}
       className="grid gap-4"
     >
-      <CodeInput
-        ref={input}
-        label="Six-digit code from your authenticator"
-        describedBy="step-up-status"
-        value={code}
-        onChange={setCode}
-        onComplete={submit}
-        invalid={!!refused}
-        disabled={checking}
-      />
+      {mode === "totp" ? (
+        <CodeInput
+          ref={input}
+          label="Six-digit code from your authenticator"
+          describedBy="step-up-status"
+          value={code}
+          onChange={setCode}
+          onComplete={submit}
+          invalid={!!refused}
+          disabled={checking}
+        />
+      ) : (
+        <Field label="Single-use recovery code" hint="Format: XXXX-XXXX-XXXX (dashes optional). Each code works once.">
+          <TextInput
+            value={recovery}
+            onChange={(event) => setRecovery(event.target.value)}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            disabled={checking}
+            placeholder="ABCD-EFGH-JKLM"
+            className="font-mono uppercase"
+          />
+        </Field>
+      )}
       <p id="step-up-status" role={refused ? "alert" : "status"} className={refused && !checking ? "text-12 text-destructive" : "text-12 text-muted-foreground"}>
         {checking
           ? "Checking the code…"
           : refused
-            ? `Code not accepted: it is wrong, expired or already used. Try the newest one. ${left} ${left === 1 ? "try" : "tries"} left.`
-            : "Open the authenticator app on your phone and type the six digits shown for Synan."}
+            ? `Code not accepted: it is wrong, expired or already used. ${left} ${left === 1 ? "try" : "tries"} left.`
+            : mode === "recovery"
+              ? "Enter one of the recovery codes saved when you set up your authenticator."
+              : "Open the authenticator app on your phone and type the six digits shown for Synan."}
       </p>
-      <div className="flex flex-wrap justify-end gap-2 pt-3">
-        <Button type="button" variant="quiet" size="compact" onClick={onCancel} disabled={checking}>
-          Cancel
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+        <Button
+          type="button"
+          variant="quiet"
+          size="compact"
+          disabled={checking}
+          onClick={() => {
+            setMode((m) => (m === "totp" ? "recovery" : "totp"));
+            setCode("");
+            setRecovery("");
+          }}
+        >
+          {mode === "totp" ? "Use a recovery code" : "Use authenticator app"}
         </Button>
-        <Button type="submit" variant="primary" size="compact" disabled={checking || code.length < CODE_LENGTH} aria-busy={checking || undefined}>
-          {checking ? "Checking…" : "Confirm"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="quiet" size="compact" onClick={onCancel} disabled={checking}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="compact"
+            disabled={checking || (mode === "totp" ? code.length < CODE_LENGTH : recovery.trim().length < 8)}
+            aria-busy={checking || undefined}
+          >
+            {checking ? "Checking…" : "Confirm"}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -270,6 +325,7 @@ function EnrolStep({ pending, onConfirmed, onCancel }: { pending: boolean; onCon
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [savedStep, setSavedStep] = useState<{ session: OperatorSession; recoveryCodes: string[] } | null>(null);
   const input = useRef<CodeInputHandle>(null);
 
   const start = async () => {
@@ -292,16 +348,20 @@ function EnrolStep({ pending, onConfirmed, onCancel }: { pending: boolean; onCon
 
   // Focus the boxes when the key appears and again after a refused code (they are disabled while checking).
   useEffect(() => {
-    if (enrolment && !busy) input.current?.focus();
-  }, [enrolment, busy]);
+    if (enrolment && !busy && !savedStep) input.current?.focus();
+  }, [enrolment, busy, savedStep]);
 
   const confirm = async (value = code) => {
     if (value.length !== CODE_LENGTH || busy) return;
     setBusy(true);
     setProblem(null);
     try {
-      const stepped = await auth!.confirmEnrolment(value);
-      onConfirmed(stepped);
+      const confirmed = await auth!.confirmEnrolment(value);
+      if (confirmed.recoveryCodes.length > 0) {
+        setSavedStep(confirmed);
+      } else {
+        onConfirmed(confirmed.session);
+      }
     } catch (error) {
       const c = errorCode(error);
       setProblem(
@@ -320,6 +380,35 @@ function EnrolStep({ pending, onConfirmed, onCancel }: { pending: boolean; onCon
       setBusy(false);
     }
   };
+
+  if (savedStep) {
+    return (
+      <div className="grid gap-4">
+        <p className="text-13 leading-relaxed text-muted-foreground">
+          Your authenticator is set up. Save these eight single-use recovery codes somewhere safe: if you ever lose your phone, each code unlocks one
+          second-factor check. They are shown once.
+        </p>
+        <ul className="grid grid-cols-2 gap-2 bg-surface-2 p-3 font-mono text-13 tracking-[0.06em] text-foreground select-all">
+          {savedStep.recoveryCodes.map((rc) => (
+            <li key={rc}>{rc}</li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <ActionButton
+            action={() => navigator.clipboard.writeText(savedStep.recoveryCodes.join("\n"))}
+            doneLabel="Copied all 8 codes"
+            failedLabel="Copy blocked: select the codes"
+            size="compact"
+          >
+            Copy recovery codes
+          </ActionButton>
+          <Button type="button" variant="primary" size="compact" onClick={() => onConfirmed(savedStep.session)}>
+            I have saved these codes
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!enrolment) {
     return (

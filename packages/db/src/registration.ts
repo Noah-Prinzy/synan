@@ -14,7 +14,7 @@ import { bindCarrier } from "./carriers";
 import { registrations } from "./schema/entitlement";
 import { data_requests } from "./schema/operations2";
 import { credentials } from "./schema/credentials";
-import { createAttendee, readAttendee, type AttendeeIdentity } from "./secrets";
+import { createAttendee, decryptRegistrationAnswers, readAttendee, type AttendeeIdentity } from "./secrets";
 import { num, rows, tsOrNow, type DbOrTx, type Page } from "./sqlrows";
 
 type Tier = "VIP" | "ORDINARY" | "PRIVATE_INVITE" | "PUBLIC";
@@ -272,19 +272,24 @@ export async function listDataRequests(
 
 export interface AttendeeExport {
   identity: AttendeeIdentity | null;
-  registrations: (typeof registrations.$inferSelect)[];
+  registrations: (Omit<typeof registrations.$inferSelect, "answers_enc"> & { answers: Record<string, unknown> })[];
   credentials: { id: string; registration_id: string | null; state: string; issued_at: Date; revoked_at: Date | null }[];
 }
 
 /**
  * Everything held about one attendee, for a data export (03 §5): decrypted identity (vault
- * connection), registrations and credential states (general connection). Movement data is not
- * included — it is held only under an ephemeral id and destroyed after each event.
+ * connection), registrations (with decrypted per-registration answers) and credential states
+ * (general connection). Movement data is not included — it is held only under an ephemeral id and
+ * destroyed after each event.
  */
 export async function collectAttendeeExport(c: { db: DbOrTx; vault: AnyDb; cipher: Cipher }, attendeeId: string): Promise<AttendeeExport> {
   const identity = await readAttendee(c.vault, c.cipher, attendeeId, "system");
-  const regs = await c.db.select().from(registrations).where(eq(registrations.attendee_id, attendeeId));
-  const creds = regs.length
+  const rawRegs = await c.db.select().from(registrations).where(eq(registrations.attendee_id, attendeeId));
+  const regs = rawRegs.map(({ answers_enc, ...rest }) => ({
+    ...rest,
+    answers: decryptRegistrationAnswers(c.cipher, rest.id, answers_enc),
+  }));
+  const creds = rawRegs.length
     ? await c.db
         .select({ id: credentials.id, registration_id: credentials.registration_id, state: credentials.state, issued_at: credentials.issued_at, revoked_at: credentials.revoked_at })
         .from(credentials)

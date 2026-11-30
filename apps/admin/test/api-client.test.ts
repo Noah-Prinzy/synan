@@ -214,14 +214,14 @@ describe("the second-factor step-up", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("retries directly after confirmEnrolment without reusing the same code at /auth/mfa/verify", async () => {
+  it("retries directly after confirmEnrolment without reusing the same code at /auth/mfa/verify and returns recovery codes", async () => {
     const stepped = new Set<string>();
     const { client, requests, session } = setup({
       route: (r) => {
         if (r.path === "/auth/mfa/enrol/confirm") {
           const next = pair({ mfa: true });
           stepped.add(next.access_token);
-          return json(next);
+          return json({ ...next, recovery_codes: ["ABCD-EFGH-JKLM", "NPQR-STUV-WXYZ"] });
         }
         if (r.path.startsWith("/alerts/")) {
           if (!r.token || !stepped.has(r.token)) return apiError("MFA_REQUIRED", 403);
@@ -230,11 +230,42 @@ describe("the second-factor step-up", () => {
         return null;
       },
     });
-    client.onStepUp(async () => ({ enrolled: await client.confirmEnrolment("654321") }));
+    let receivedCodes: string[] = [];
+    client.onStepUp(async () => {
+      const confirmed = await client.confirmEnrolment("654321");
+      receivedCodes = confirmed.recoveryCodes;
+      return { enrolled: confirmed.session };
+    });
     await expect(ack(client)).resolves.toMatchObject({ id: ALERT });
+    expect(receivedCodes).toEqual(["ABCD-EFGH-JKLM", "NPQR-STUV-WXYZ"]);
     expect(requests.filter((r) => r.path === "/auth/mfa/enrol/confirm")).toHaveLength(1);
     expect(requests.filter((r) => r.path === "/auth/mfa/verify")).toHaveLength(0);
     expect(session.read()?.mfa_until).not.toBeNull();
+  });
+
+  it("steps up with a single-use recovery code when the operator chooses recovery mode", async () => {
+    const stepped = new Set<string>();
+    const { client, requests } = setup({
+      route: (r) => {
+        if (r.path === "/auth/mfa/verify") {
+          const body = r.body as { recovery_code?: string };
+          if (body.recovery_code === "ABCD-EFGH-JKLM") {
+            const next = pair({ mfa: true });
+            stepped.add(next.access_token);
+            return json(next);
+          }
+          return apiError("INVALID_MFA_CODE", 401);
+        }
+        if (r.path.startsWith("/alerts/")) {
+          if (!r.token || !stepped.has(r.token)) return apiError("MFA_REQUIRED", 403);
+          return json(alertBody(r.path.split("/")[2]!));
+        }
+        return null;
+      },
+    });
+    client.onStepUp(async () => ({ recoveryCode: "ABCD-EFGH-JKLM" }));
+    await expect(ack(client)).resolves.toMatchObject({ id: ALERT });
+    expect(requests.find((r) => r.path === "/auth/mfa/verify")?.body).toEqual({ recovery_code: "ABCD-EFGH-JKLM" });
   });
 });
 

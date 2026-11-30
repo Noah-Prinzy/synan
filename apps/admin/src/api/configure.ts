@@ -4,7 +4,7 @@
  * returning exactly the shapes the screens consume today. Differences are bridged here or in
  * adapters.ts; index.ts lists them.
  */
-import type { CredentialState } from "@synan/contracts/enums";
+import type { CredentialState, RegistrationState } from "@synan/contracts/enums";
 import type { EventAdmin } from "@synan/contracts/rest";
 import type {
   AttendeeListRow,
@@ -78,7 +78,7 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
     return client.call("putAccessRules", { params: { id: eventId }, body: { expected_version: current.version, rules } });
   };
 
-  const registrations = (eventId: string, query: { q?: string; tier?: AttendeeListRow["tier"]; credential?: CredentialState; unbound?: boolean } = {}) =>
+  const registrations = (eventId: string, query: { q?: string; tier?: AttendeeListRow["tier"]; state?: RegistrationState; credential?: CredentialState; unbound?: boolean } = {}) =>
     allPages(
       (cursor) =>
         client.call("eventRegistrations", {
@@ -88,6 +88,7 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
             cursor,
             q: query.q?.trim() || undefined,
             tier: query.tier,
+            state: query.state,
             credential: query.credential,
             unbound: query.unbound ? "true" : undefined,
           },
@@ -343,7 +344,7 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
       let total: number | undefined;
       const first = await client.call("eventRegistrations", {
         params: { id: eventId },
-        query: { limit: 500, q: query.q?.trim() || undefined, tier: query.tier, credential: query.credential, unbound: query.unbound ? "true" : undefined },
+        query: { limit: 500, q: query.q?.trim() || undefined, tier: query.tier, state: query.state, credential: query.credential, unbound: query.unbound ? "true" : undefined },
       });
       total = first.total;
       if (first.next_cursor) {
@@ -448,6 +449,22 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
       } catch (error) {
         if (error instanceof ApiFailure && error.code === "CONFLICT" && error.issues.length === 0) {
           throw error.recode("CONFLICT", [{ path: "tier", message: "The tier cannot change now: the event has closed or the registration was cancelled." }]);
+        }
+        throw error;
+      }
+      return deskAttendee(eventId, registrationId);
+    },
+
+    /** POST /registrations/:id/decision (MFA: the client prompts; audited). Approves or declines a pending VIP request. */
+    async decideRegistration(eventId, registrationId, body) {
+      try {
+        await client.call("decideRegistration", {
+          params: { id: registrationId },
+          body: { decision: body.decision, ...(body.reason?.trim() ? { reason: body.reason.trim() } : {}) },
+        });
+      } catch (error) {
+        if (error instanceof ApiFailure && error.code === "CONFLICT" && error.issues.length === 0) {
+          throw error.recode("CONFLICT", [{ path: "decision", message: "This registration is no longer awaiting approval." }]);
         }
         throw error;
       }

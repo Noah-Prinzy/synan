@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search, X } from "lucide-react";
-import type { AttendeeTier, CredentialState } from "@synan/contracts/enums";
+import type { AttendeeTier, CredentialState, RegistrationState } from "@synan/contracts/enums";
 import { Button, Checkbox, Dialog, Field, Select, TextInput, cn } from "@synan/ui/components";
 import { SignalShape, formatNumber } from "@synan/ui/data";
 import type { AttendeeListRow, AttendeeQuery } from "@synan/mock/command";
@@ -40,6 +40,7 @@ import { useMedia } from "./parts/use-media";
 
 const PAGE = 50;
 const ANY = "any";
+const STATE_ORDER: readonly RegistrationState[] = ["pending_approval", "confirmed", "cancelled"];
 
 type Load =
   | { status: "loading" }
@@ -54,10 +55,11 @@ export default function WorkspaceAttendees() {
 
   const q = params.get("q") ?? "";
   const tier = (TIER_ORDER as readonly string[]).includes(params.get("tier") ?? "") ? (params.get("tier") as AttendeeTier) : null;
+  const regState = (STATE_ORDER as readonly string[]).includes(params.get("state") ?? "") ? (params.get("state") as RegistrationState) : null;
   const credential = (CREDENTIAL_ORDER as string[]).includes(params.get("credential") ?? "") ? (params.get("credential") as CredentialState) : null;
   const unbound = params.get("unbound") === "1";
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const filtered = Boolean(q || tier || credential || unbound);
+  const filtered = Boolean(q || tier || regState || credential || unbound);
 
   const update = (patch: Record<string, string | null>, keepPage = false) => {
     setParams(
@@ -85,8 +87,8 @@ export default function WorkspaceAttendees() {
   }, [typed]);
 
   const query = useMemo<AttendeeQuery>(
-    () => ({ q: q || undefined, tier: tier ?? undefined, credential: credential ?? undefined, unbound: unbound || undefined }),
-    [q, tier, credential, unbound],
+    () => ({ q: q || undefined, tier: tier ?? undefined, state: regState ?? undefined, credential: credential ?? undefined, unbound: unbound || undefined }),
+    [q, tier, regState, credential, unbound],
   );
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -163,6 +165,13 @@ export default function WorkspaceAttendees() {
           onChange={(value) => update({ tier: value === ANY ? null : value })}
         />
       </Field>
+      <Field label="Registration" className="w-[calc(50%-0.375rem)] sm:w-44">
+        <Select
+          options={[{ value: ANY, label: "Any status" }, ...STATE_ORDER.map((s) => ({ value: s, label: REGISTRATION_VIEW[s].label }))]}
+          value={regState ?? ANY}
+          onChange={(value) => update({ state: value === ANY ? null : value })}
+        />
+      </Field>
       <Field label="Credential" className="w-[calc(50%-0.375rem)] sm:w-44">
         <Select
           options={[{ value: ANY, label: "Any state" }, ...CREDENTIAL_ORDER.map((c) => ({ value: c, label: CREDENTIAL_VIEW[c].label }))]}
@@ -179,7 +188,7 @@ export default function WorkspaceAttendees() {
           size="compact"
           onClick={() => {
             setTyped("");
-            update({ q: null, tier: null, credential: null, unbound: null });
+            update({ q: null, tier: null, state: null, credential: null, unbound: null });
           }}
         >
           <X size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -221,7 +230,7 @@ export default function WorkspaceAttendees() {
                   size="compact"
                   onClick={() => {
                     setTyped("");
-                    update({ q: null, tier: null, credential: null, unbound: null });
+                    update({ q: null, tier: null, state: null, credential: null, unbound: null });
                   }}
                 >
                   Clear filters

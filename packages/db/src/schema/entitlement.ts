@@ -75,6 +75,12 @@ export const registrations = pgTable(
     invitation_id: uuid("invitation_id").references(() => invitations.id),
     /** First admission at this event. Survives the purge, so attendance is reportable afterwards. */
     checked_in_at: tstz("checked_in_at"),
+    /**
+     * Per-registration answers to this event's custom questions (roadmap fault 1), AES-256-GCM
+     * encrypted envelope bound to (registrations, answers_enc, id). Null when none were submitted
+     * or after attendee erasure.
+     */
+    answers_enc: text("answers_enc"),
     created_at: tstz("created_at").notNull().defaultNow(),
     updated_at: tstz("updated_at").notNull().defaultNow(),
   },
@@ -87,6 +93,10 @@ export const registrations = pgTable(
     uniqueIndex("registrations_invitation_uq")
       .on(t.invitation_id)
       .where(sql`${t.invitation_id} IS NOT NULL`),
+    check(
+      "registrations_answers_encrypted",
+      sql`${t.answers_enc} IS NULL OR ${t.answers_enc} ~ '^ev1\\.[A-Za-z0-9_-]{1,32}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$'`,
+    ),
   ],
 );
 

@@ -1,15 +1,15 @@
 {
   "$comment": "Passing tests per suite (scripts/run-suite.mjs), checked by scripts/test-counts.mjs on every change. Raise a number when tests are added (node scripts/test-counts.mjs update). Lower one only with a `reductions` entry giving the reason (update --reason); that change needs independent review (docs/07 §2.6). realpg-* are the whole db and API suites on a real PostgreSQL server (CI's service container, or locally `corepack pnpm test:realpg`). e2e counts Playwright tests that ended as expected, the @a11y checks included (no test.fail defect markers remain since fix/e2e-defects); CI checks it in its own, non-required job.",
   "suites": {
-    "contracts": 22,
+    "contracts": 23,
     "db": 230,
-    "api-memory": 441,
-    "api-pglite": 441,
+    "api-memory": 444,
+    "api-pglite": 444,
     "scanner": 87,
     "realpg-db": 242,
-    "realpg-api": 451,
+    "realpg-api": 454,
     "attendee": 117,
-    "admin": 135,
+    "admin": 136,
     "e2e": 33
   },
   "reductions": []

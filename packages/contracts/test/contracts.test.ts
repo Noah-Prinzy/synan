@@ -42,8 +42,8 @@ import { ClientMessage, TelemetryServerMessage } from "../src/ws/index.js";
 const subtle = webcrypto.subtle;
 
 describe("REST registry", () => {
-  it("covers every endpoint in docs/02 §5 (68) plus 36 additive endpoints (email-link, logout, me/registration, credentials/:id/scans, venue update, checkpoint create/update, event state, event admin view, kiosk registration, desk code, staff invite and activation, shift handover, gate heartbeat, MFA enrolment and confirmation, six webhook endpoints, six device endpoints, five data-request endpoints, post-event summary, operator profile) and 6 more (four report-schedule endpoints, notification mark-read, operator broadcast) and the attendee's own pass resend", () => {
-    expect(Object.keys(endpoints)).toHaveLength(111 + 9 + 1 + 6 + 5 + 1);
+  it("covers every endpoint in docs/02 §5 (68) plus additive endpoints including MFA recovery codes and registration approval decisions", () => {
+    expect(Object.keys(endpoints)).toHaveLength(111 + 9 + 1 + 6 + 5 + 1 + 3);
   });
   it("adds the activation-link check: public, the sign-in rate limit, the token in the body, and a state that names no account", () => {
     expect(endpoints.checkActivation).toMatchObject({ method: "POST", path: "/auth/activate/check", access: ["public"], rateLimit: "auth" });
@@ -79,7 +79,7 @@ describe("REST registry", () => {
     const allowed = (role: string) =>
       (Object.entries(endpoints) as [string, { access: readonly string[] }][])
         .filter(([, e]) => !e.access.includes("public") && e.access.includes(role)).map(([name]) => name).sort();
-    const signedIn = ["logout", "mfaEnrol", "mfaEnrolConfirm", "mfaVerify", "myOperator", "wsTicket"];
+    const signedIn = ["logout", "mfaEnrol", "mfaEnrolConfirm", "mfaRecoveryRegenerate", "mfaRecoveryStatus", "mfaVerify", "myOperator", "wsTicket"];
     expect(allowed("supervisor")).toEqual([
       ...signedIn, "ackAlert", "checkpointScans", "clearReview", "dashboard", "eventRegistrations", "eventSummary", "gateHealth", "getVenue",
       "listAlerts", "listAttendees", "listCheckpoints", "listCredentials", "listScans", "recountRoom", "resolveAlert", "revoke",
@@ -135,6 +135,15 @@ describe("REST registry", () => {
   });
   it("never lets a client send its own tier when registering", () => {
     expect(endpoints.createRegistration.body.safeParse({ event_id: webcrypto.randomUUID(), zone_presence_consent: true, tier: "VIP" }).success).toBe(false);
+    expect(endpoints.createRegistration.body.safeParse({ event_id: webcrypto.randomUUID(), zone_presence_consent: true, request_vip: true }).success).toBe(true);
+  });
+  it("validates MFA recovery codes and registration approval decisions", () => {
+    expect(endpoints.mfaVerify.body.safeParse({ code: "123456" }).success).toBe(true);
+    expect(endpoints.mfaVerify.body.safeParse({ recovery_code: "ABCD-EFGH-JKLM" }).success).toBe(true);
+    expect(endpoints.mfaVerify.body.safeParse({}).success).toBe(false);
+    expect(endpoints.mfaVerify.body.safeParse({ code: "123456", recovery_code: "ABCD-EFGH-JKLM" }).success).toBe(false);
+    expect(endpoints.mfaRecoveryRegenerate).toMatchObject({ method: "POST", path: "/auth/mfa/recovery-codes/regenerate", mfa: true, audited: true });
+    expect(endpoints.decideRegistration).toMatchObject({ method: "POST", path: "/registrations/:id/decision", access: ["admin", "organiser"], mfa: true, audited: true });
   });
 });
 

@@ -290,7 +290,20 @@ const TARGETS: Target[] = [
   { name: "report_schedules.recipients_enc", table: "report_schedules", column: "recipients_enc", jsonb: false, vault: false },
   { name: "email_outbox.to_enc", table: "email_outbox", column: "to_enc", jsonb: false, vault: false },
   { name: "email_outbox.content_enc", table: "email_outbox", column: "content_enc", jsonb: false, vault: false },
+  { name: "registrations.answers_enc", table: "registrations", column: "answers_enc", jsonb: false, vault: false },
 ];
+
+/** Encrypt per-registration custom answers bound to (registrations, answers_enc, registrationId). */
+export function encryptRegistrationAnswers(cipher: Cipher, registrationId: string, answers: Record<string, unknown> | undefined | null): string | null {
+  if (!answers || Object.keys(answers).length === 0) return null;
+  return cipher.encrypt(JSON.stringify(answers), ctx("registrations", "answers_enc", registrationId));
+}
+
+/** Decrypt per-registration custom answers; empty object when null. */
+export function decryptRegistrationAnswers(cipher: Cipher, registrationId: string, answersEnc: string | null | undefined): Record<string, unknown> {
+  if (!answersEnc) return {};
+  return JSON.parse(cipher.decrypt(answersEnc, ctx("registrations", "answers_enc", registrationId))) as Record<string, unknown>;
+}
 
 export interface ReencryptProgress {
   target: string;

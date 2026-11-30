@@ -3,7 +3,7 @@
  * activation invites.
  */
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./people";
 import { attendees } from "./vault";
 
@@ -66,5 +66,29 @@ export const user_invites = pgTable(
     index("user_invites_expires_idx").on(t.expires_at),
     check("user_invites_expiry_order", sql`${t.expires_at} > ${t.created_at}`),
     check("user_invites_token_hash_format", sql`${t.token_hash} ~ '^[A-Za-z0-9_-]{43}$'`),
+  ],
+);
+
+/**
+ * Single-use operator MFA recovery codes (roadmap fault 22): generated on enrolment and
+ * regeneration so a sole admin who loses their authenticator device is never permanently locked
+ * out. Stored only as base64url SHA-256 of the normalised 12-char code (never plaintext).
+ */
+export const mfa_recovery_codes = pgTable(
+  "mfa_recovery_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    user_id: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** base64url SHA-256 (43 chars) of the normalised recovery code. */
+    code_hash: text("code_hash").notNull(),
+    created_at: tstz("created_at").notNull().defaultNow(),
+    used_at: tstz("used_at"),
+  },
+  (t) => [
+    index("mfa_recovery_codes_user_idx").on(t.user_id),
+    uniqueIndex("mfa_recovery_codes_user_hash_uq").on(t.user_id, t.code_hash),
+    check("mfa_recovery_codes_hash_format", sql`${t.code_hash} ~ '^[A-Za-z0-9_-]{43}$'`),
   ],
 );

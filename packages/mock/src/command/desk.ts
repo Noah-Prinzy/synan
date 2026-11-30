@@ -316,7 +316,14 @@ export function createDeskMock({ configure, clock, latencyMs, demo = true }: Des
 
     async verifyMfa(body) {
       await online(Math.min(latencyMs * 2, 500));
-      if (!/^\d{6}$/.test(body.code)) {
+      if (body.recovery_code) {
+        if (body.recovery_code.trim().length < 8) {
+          throw new MockApiError("VALIDATION_FAILED", { recovery_code: "Enter a valid recovery code." });
+        }
+        mfaUntil = clock.now() + MFA_WINDOW_MS;
+        return { ok: true };
+      }
+      if (!body.code || !/^\d{6}$/.test(body.code)) {
         throw new MockApiError("VALIDATION_FAILED", { code: "The code is six digits, from your authenticator app." });
       }
       if (body.code === "000000") throw new MockApiError("INVALID_MFA_CODE");

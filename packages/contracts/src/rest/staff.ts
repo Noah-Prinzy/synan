@@ -274,8 +274,27 @@ export const OperatorProfile = z.object({
 });
 export type OperatorProfile = z.infer<typeof OperatorProfile>;
 
+/** Returned once on MFA enrolment confirmation: stepped-up tokens plus 8 single-use recovery codes. */
+export const MfaEnrolConfirmResponse = TokenPair.extend({
+  recovery_codes: z.array(z.string()).optional(),
+});
+export type MfaEnrolConfirmResponse = z.infer<typeof MfaEnrolConfirmResponse>;
+
+export const MfaRecoveryCodes = z.object({
+  recovery_codes: z.array(z.string()),
+  remaining: z.number().int().min(0),
+});
+export type MfaRecoveryCodes = z.infer<typeof MfaRecoveryCodes>;
+
+export const MfaRecoveryStatus = z.object({
+  remaining: z.number().int().min(0),
+});
+export type MfaRecoveryStatus = z.infer<typeof MfaRecoveryStatus>;
+
+const ALL_STAFF_ROLES = ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"] as const;
+
 export const staffEndpoints = {
-  myOperator: endpoint({ method: "GET", path: "/me/operator", access: ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"], response: OperatorProfile }),
+  myOperator: endpoint({ method: "GET", path: "/me/operator", access: ALL_STAFF_ROLES, response: OperatorProfile }),
   listStaff: endpoint({ method: "GET", path: "/staff", access: ADMIN_ONLY, query: PageQuery, response: pageOf(StaffMember) }),
   /**
    * `event_id` (additive): the shifts tied to that event (06 D6.6).
@@ -299,8 +318,12 @@ export const staffEndpoints = {
   checkActivation: endpoint({ method: "POST", path: "/auth/activate/check", access: PUBLIC, rateLimit: "auth", body: CheckActivation, response: ActivationCheck }),
   handover: endpoint({ method: "POST", path: "/staff-assignments/:id/handover", access: ["admin", "organiser", "security_staff"], audited: true, params: IdParam, response: HandoverSummary }),
   gateHeartbeat: endpoint({ method: "POST", path: "/gates/heartbeat", access: SCANNERS, rateLimit: "scan", body: GateHeartbeat, response: z.object({ server_time: IsoDateTime }) }),
-  mfaEnrol: endpoint({ method: "POST", path: "/auth/mfa/enrol", access: ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"], rateLimit: "auth", response: MfaEnrolment, status: 201 }),
-  mfaEnrolConfirm: endpoint({ method: "POST", path: "/auth/mfa/enrol/confirm", access: ["admin", "organiser", "security_staff", "speaker", "crew", "supervisor", "desk_clerk"], rateLimit: "auth", audited: true, body: MfaEnrolConfirm, response: TokenPair }),
+  mfaEnrol: endpoint({ method: "POST", path: "/auth/mfa/enrol", access: ALL_STAFF_ROLES, rateLimit: "auth", response: MfaEnrolment, status: 201 }),
+  mfaEnrolConfirm: endpoint({ method: "POST", path: "/auth/mfa/enrol/confirm", access: ALL_STAFF_ROLES, rateLimit: "auth", audited: true, body: MfaEnrolConfirm, response: MfaEnrolConfirmResponse }),
+  /** Unused recovery code count for the signed-in operator/staff member (roadmap fault 22). */
+  mfaRecoveryStatus: endpoint({ method: "GET", path: "/auth/mfa/recovery-codes", access: ALL_STAFF_ROLES, response: MfaRecoveryStatus }),
+  /** Replaces all existing MFA recovery codes with 8 fresh single-use codes (requires fresh MFA). */
+  mfaRecoveryRegenerate: endpoint({ method: "POST", path: "/auth/mfa/recovery-codes/regenerate", access: ALL_STAFF_ROLES, mfa: true, rateLimit: "auth", audited: true, response: MfaRecoveryCodes }),
 } as const;
 
 export const reportEndpoints = {

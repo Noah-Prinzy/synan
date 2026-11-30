@@ -80,6 +80,7 @@ export class MemoryTables {
   webhooks = new Map<string, WebhookEndpointRow>();
   devices = new Map<string, MemDevice>();
   mfaPending = new Map<string, { secret: string; expiresAt: Date }>();
+  mfaRecoveryCodes = new Map<string, { hash: string; usedAt: Date | null }[]>();
   purgedEvents = new Map<string, Date>();
   dataRequests = new Map<string, DataRequestRowT>();
   reportSchedules = new Map<string, MemSchedule>();
@@ -400,6 +401,19 @@ export function createMemoryRepos(t: MemoryTables = new MemoryTables()): Repos &
         t.mfaPending.delete(id);
         Object.assign(u, { mfa_secret: p.secret, mfa_enrolled_at: now });
         return true;
+      },
+      async replaceMfaRecoveryCodes(id, hashes) {
+        t.mfaRecoveryCodes.set(id, hashes.map((hash) => ({ hash, usedAt: null })));
+      },
+      async consumeMfaRecoveryCode(id, hash, now) {
+        const list = t.mfaRecoveryCodes.get(id);
+        const hit = list?.find((c) => c.hash === hash && c.usedAt === null);
+        if (!hit) return false;
+        hit.usedAt = now;
+        return true;
+      },
+      async countMfaRecoveryCodes(id) {
+        return (t.mfaRecoveryCodes.get(id) ?? []).filter((c) => c.usedAt === null).length;
       },
     },
     attendees: {
@@ -1585,8 +1599,9 @@ function memoryDataRequests(t: MemoryTables, audit: (e: Pick<AuditRow, "actor_id
     async erase(request, actorId, now) {
       const a = t.attendees.get(request.attendee_id);
       if (a) Object.assign(a, { email: null, full_name: null, phone: null, profile_jsonb: {} });
-      // As pii_vault.erase_attendee (0031): pending self-service registrations go too.
+      // As pii_vault.erase_attendee (0031, 0039): pending registrations and per-registration answers go too.
       for (const [k, p] of t.pendingRegistrations) if (p.attendee_id === request.attendee_id) t.pendingRegistrations.delete(k);
+      for (const r of t.registrations.values()) if (r.attendee_id === request.attendee_id) r.answers = undefined;
       eraseMemoryNotifications(t, request.attendee_id);
       audit({ actor_id: actorId, action: "attendee.erase", target: `attendee:${request.attendee_id}`, meta_jsonb: {}, at: now });
       await this.finish(request.id, { state: "completed", actorId, now });

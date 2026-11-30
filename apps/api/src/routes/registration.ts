@@ -21,6 +21,7 @@ import type { z } from "zod";
 import type { AppContext } from "../app.js";
 import { API_BRAND } from "../brand.js";
 import { carrierDto, credentialsNamed, hint } from "../domain/credential-service.js";
+import { NOTE } from "../domain/notifications.js";
 import type { AuthContext } from "../domain/principal.js";
 import { mayRunDesk, mayWorkDeskFor } from "../domain/scope.js";
 import { nfcIdentifier } from "../domain/scan-service.js";
@@ -70,9 +71,23 @@ async function filteredPage<T extends { id: string }>(
   return { items: out, next_cursor: cursor ?? null };
 }
 
-const newRegistrationAt = (at: Date, eventId: string, attendeeId: string, tier: RegistrationRow["tier"], consent: boolean): RegistrationRow => ({
-  id: randomUUID(), event_id: eventId, attendee_id: attendeeId, tier, state: "confirmed",
-  zone_presence_consent_at: consent ? at : null, checked_in_at: null, created_at: at,
+const newRegistrationAt = (
+  at: Date,
+  eventId: string,
+  attendeeId: string,
+  tier: RegistrationRow["tier"],
+  consent: boolean,
+  opts: { state?: RegistrationRow["state"]; answers?: Record<string, unknown> } = {},
+): RegistrationRow => ({
+  id: randomUUID(),
+  event_id: eventId,
+  attendee_id: attendeeId,
+  tier,
+  state: opts.state ?? "confirmed",
+  zone_presence_consent_at: consent ? at : null,
+  checked_in_at: null,
+  ...(opts.answers && Object.keys(opts.answers).length ? { answers: opts.answers } : {}),
+  created_at: at,
 });
 
 /** What `POST /users/register` keeps with a pending registration (encrypted in the vault on SQL). */
@@ -80,6 +95,7 @@ interface PendingAnswers {
   full_name?: string;
   profile?: Record<string, unknown>;
   phone?: string;
+  request_vip?: boolean;
 }
 
 /**
@@ -94,10 +110,9 @@ const adoptKey = (attendeeId: string, eventId: string) => `${attendeeId}:${event
 /**
  * The emailed link was redeemed (on any device): complete the registration kept pending with it.
  * Identity answers fill only what is empty (an unauthenticated request never overwrites a known
- * person's name, phone or answers); the registration is Ordinary and confirmed, its credential
- * issued and pass sent, exactly as `POST /registrations`. Nothing happens when there is none, it
- * expired, the event closed or left self-service, or the attendee is already registered. Never
- * throws: sign-in does not depend on it. Returns the registration created, if any.
+ * person's name, phone or answers); per-event answers are stored on the registration itself (fault 1).
+ * Standard registrations are Ordinary and confirmed with a credential issued immediately; VIP requests
+ * enter the approval queue (`pending_approval`) with no pass until an operator approves them (fault 4).
  */
 export async function completePendingRegistration(app: AppContext, linkTokenHash: string, attendeeId: string): Promise<RegistrationRow | null> {
   try {
@@ -117,9 +132,17 @@ export async function completePendingRegistration(app: AppContext, linkTokenHash
       ...(Object.keys(extra).length ? { profile_jsonb: { ...att.profile_jsonb, ...extra } } : {}),
     };
     if (Object.keys(patch).length) await app.repos.attendees.update(att.id, patch);
-    const reg = newRegistrationAt(at, e.id, att.id, "ORDINARY", p.zone_presence_consent);
+    const wantsVip = a.request_vip === true;
+    const reg = newRegistrationAt(at, e.id, att.id, wantsVip ? "VIP" : "ORDINARY", p.zone_presence_consent, {
+      state: wantsVip ? "pending_approval" : "confirmed",
+      answers: a.profile,
+    });
     if ((await app.repos.registrations.insert(reg)) === "duplicate") return null;
-    await app.credentials.issueAndSend(reg.id);
+    if (wantsVip) {
+      await app.notifications.forRegistration(reg.id, NOTE.vipRequested);
+    } else {
+      await app.credentials.issueAndSend(reg.id);
+    }
     let m = adoptable.get(app);
     if (!m) adoptable.set(app, (m = new Map()));
     for (const [k, until] of m) if (until <= at.getTime()) m.delete(k);
@@ -134,15 +157,20 @@ export async function completePendingRegistration(app: AppContext, linkTokenHash
 export function registrationRoutes(x: Express, app: AppContext) {
   const audit = (actor: string | null, action: string, target: string, meta: Json = {}) => app.audit.append({ actorId: actor, action, target, meta });
   const now = () => new Date(app.clock.now());
-  const newRegistration = (eventId: string, attendeeId: string, tier: RegistrationRow["tier"], consent: boolean): RegistrationRow =>
-    newRegistrationAt(now(), eventId, attendeeId, tier, consent);
+  const newRegistration = (
+    eventId: string,
+    attendeeId: string,
+    tier: RegistrationRow["tier"],
+    consent: boolean,
+    opts?: { state?: RegistrationRow["state"]; answers?: Record<string, unknown> },
+  ): RegistrationRow => newRegistrationAt(now(), eventId, attendeeId, tier, consent, opts);
   /** Self-service is for listed, open events only: an unlisted event answers exactly like a missing one. */
   const selfServiceEvent = async (e: EventRow | null, ctx: AuthContext | null): Promise<EventRow> => {
     if (!e || !e.listed_bool || !open(e) || !(await canSeeEvent(app, e, ctx))) throw new ContractError("NOT_FOUND");
     return e;
   };
 
-  /* ---- Ordinary: start with email verification ---- */
+  /* ---- Ordinary (or VIP pending approval): start with email verification ---- */
   mount(x, app, endpoints.registerUser, async ({ body, ip }) => {
     const e = await selfServiceEvent(await app.repos.events.bySlug(body.event_slug), null);
     // Every request counts against the address and the IP (this endpoint never fails on a known address).
@@ -154,7 +182,12 @@ export function registrationRoutes(x: Express, app: AppContext) {
       if (!(await app.repos.attendees.byEmail(body.email))) {
         await app.repos.attendees.insert({ id: randomUUID(), user_id: null, email: body.email, full_name: null, profile_jsonb: {} });
       }
-      const answers: PendingAnswers = { full_name: body.full_name, profile: body.profile, ...(body.phone ? { phone: body.phone } : {}) };
+      const answers: PendingAnswers = {
+        full_name: body.full_name,
+        profile: body.profile,
+        ...(body.phone ? { phone: body.phone } : {}),
+        ...(body.request_vip ? { request_vip: true } : {}),
+      };
       // The registration is kept pending with the emailed link and completed when it is redeemed,
       // on whatever device (completePendingRegistration); unused, it goes when the link expires.
       await app.auth.requestEmailLink(body.email, `/events/${e.slug}/register`, {
@@ -165,12 +198,16 @@ export function registrationRoutes(x: Express, app: AppContext) {
     return { accepted: true as const, verification_sent: true };
   });
 
-  /* ---- Ordinary: the verified (signed-in) attendee registers ---- */
+  /* ---- Ordinary (or VIP pending approval): the verified (signed-in) attendee registers ---- */
   mount(x, app, endpoints.createRegistration, async ({ body, ctx }) => {
     const e = await selfServiceEvent(await app.repos.events.byId(body.event_id), ctx);
     const att = await app.repos.attendees.byId(ctx!.sub);
     if (!att || !att.email) throw new ContractError("FORBIDDEN");
-    const reg = newRegistration(e.id, att.id, "ORDINARY", body.zone_presence_consent);
+    const wantsVip = body.request_vip === true;
+    const reg = newRegistration(e.id, att.id, wantsVip ? "VIP" : "ORDINARY", body.zone_presence_consent, {
+      state: wantsVip ? "pending_approval" : "confirmed",
+      answers: body.profile,
+    });
     if ((await app.repos.registrations.insert(reg)) === "duplicate") {
       // The old two-call path: the link already completed this registration; this one call adopts it.
       const m = adoptable.get(app);
@@ -178,13 +215,25 @@ export function registrationRoutes(x: Express, app: AppContext) {
       const existing = (await app.repos.registrations.forAttendee(att.id)).find((r) => r.event_id === e.id);
       if (existing && m && (m.get(key) ?? 0) > app.clock.now()) {
         m.delete(key);
-        if (Object.keys(body.profile).length) await app.repos.attendees.update(att.id, { profile_jsonb: { ...att.profile_jsonb, ...body.profile } });
+        if (Object.keys(body.profile).length) {
+          await app.repos.registrations.update(existing.id, { answers: { ...existing.answers, ...body.profile } });
+          const extra = Object.fromEntries(Object.entries(body.profile).filter(([k]) => !(k in att.profile_jsonb)));
+          if (Object.keys(extra).length) await app.repos.attendees.update(att.id, { profile_jsonb: { ...att.profile_jsonb, ...extra } });
+        }
         return registrationDto(existing);
       }
       throw new ContractError("CONFLICT", "You are already registered for this event.");
     }
-    if (Object.keys(body.profile).length) await app.repos.attendees.update(att.id, { profile_jsonb: { ...att.profile_jsonb, ...body.profile } });
-    await app.credentials.issueAndSend(reg.id);
+    if (Object.keys(body.profile).length) {
+      // Fill missing keys on attendee profile only so two events with the same question never overwrite each other (fault 1).
+      const extra = Object.fromEntries(Object.entries(body.profile).filter(([k]) => !(k in att.profile_jsonb)));
+      if (Object.keys(extra).length) await app.repos.attendees.update(att.id, { profile_jsonb: { ...att.profile_jsonb, ...extra } });
+    }
+    if (wantsVip) {
+      await app.notifications.forRegistration(reg.id, NOTE.vipRequested);
+    } else {
+      await app.credentials.issueAndSend(reg.id);
+    }
     return registrationDto(reg);
   });
 
@@ -225,8 +274,11 @@ export function registrationRoutes(x: Express, app: AppContext) {
       carrier_id: band?.id ?? (lost && cred ? f.lastBandOf.get(cred.id)!.id : null),
       // Sent only to someone with an address: an anonymous (Public-tier) pass is never emailed.
       pass_sent_at: cred && a?.email ? (f.emailedAt.get(cred.id)?.toISOString() ?? null) : null,
-      // A desk clerk sees identity, tier and states only: no check-in time (D-23).
+      // A desk clerk sees identity, tier and states only: no check-in time or custom answers (D-23).
       ...(clerk ? {} : { checked_in_at: r.checked_in_at?.toISOString() ?? null }),
+      ...(!clerk && r.answers && Object.keys(r.answers).length
+        ? { answers: r.answers as Record<string, string | boolean | string[]> }
+        : {}),
     };
   };
 
@@ -291,6 +343,26 @@ export function registrationRoutes(x: Express, app: AppContext) {
     const updated = await app.repos.registrations.update(reg.id, { tier: body.tier });
     await audit(ctx!.sub, "registration.tier_change", `registration:${reg.id}`, { event_id: reg.event_id, from: reg.tier, to: body.tier, reason: body.reason });
     app.credentials.events.emit("entitlements", { event_id: reg.event_id, registration_id: reg.id, attendee_id: reg.attendee_id });
+    return registrationDto(updated);
+  });
+
+  /* ---- VIP approval queue: approve (issues pass) or reject (cancels), MFA + audited (fault 4) ---- */
+  mount(x, app, endpoints.decideRegistration, async ({ params, body, ctx }) => {
+    const reg = await app.repos.registrations.byId(params.id);
+    if (!reg) throw new ContractError("NOT_FOUND");
+    const e = await app.repos.events.byId(reg.event_id);
+    if (!e || e.state === "closed" || e.state === "archived") throw new ContractError("CONFLICT", "The event is closed.");
+    if (reg.state !== "pending_approval") throw new ContractError("CONFLICT", "This registration is not awaiting approval.");
+    if (body.decision === "approve") {
+      const updated = await app.repos.registrations.update(reg.id, { state: "confirmed" });
+      await app.credentials.issueAndSend(reg.id);
+      await audit(ctx!.sub, "registration.approve", `registration:${reg.id}`, { event_id: reg.event_id, tier: reg.tier, ...(body.reason ? { reason: body.reason } : {}) });
+      app.credentials.events.emit("entitlements", { event_id: reg.event_id, registration_id: reg.id, attendee_id: reg.attendee_id });
+      return registrationDto(updated);
+    }
+    const updated = await app.repos.registrations.update(reg.id, { state: "cancelled" });
+    await audit(ctx!.sub, "registration.reject", `registration:${reg.id}`, { event_id: reg.event_id, tier: reg.tier, ...(body.reason ? { reason: body.reason } : {}) });
+    await app.notifications.forRegistration(reg.id, NOTE.vipDeclined);
     return registrationDto(updated);
   });
 
@@ -379,7 +451,7 @@ export function registrationRoutes(x: Express, app: AppContext) {
         ...(Object.keys(extra).length ? { profile_jsonb: { ...person.profile_jsonb, ...extra } } : {}),
       });
     }
-    const reg = newRegistration(e.id, person.id, "PRIVATE_INVITE", body.zone_presence_consent);
+    const reg = newRegistration(e.id, person.id, "PRIVATE_INVITE", body.zone_presence_consent, { answers: body.profile });
     if ((await app.repos.registrations.insert({ ...reg, invitation_id: inv.id })) === "duplicate") {
       throw new ContractError("CONFLICT", "You are already registered for this event.");
     }

@@ -28,6 +28,8 @@ export const NOTE = {
   exportDeclined: () => ({ kind: "security" as const, title: "Your data export was declined", body: "See your account page for the reason." }),
   erasureDeclined: () => ({ kind: "security" as const, title: "Your erasure request was declined", body: "See your account page for the reason." }),
   sessionCancelled: (session: string) => ({ kind: "session" as const, title: "Schedule change", body: `${session} has been cancelled.` }),
+  vipRequested: (event: string) => ({ kind: "pass" as const, title: "VIP request received", body: `Your VIP request for ${event} is awaiting organiser approval. Your pass will arrive once approved.` }),
+  vipDeclined: (event: string) => ({ kind: "pass" as const, title: "VIP request declined", body: `Your VIP request for ${event} was not approved. Contact the organiser if you have questions.` }),
 };
 
 type Note = { kind: NotificationKindT; title: string; body: string };

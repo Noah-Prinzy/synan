@@ -59,7 +59,14 @@ export function authRoutes(x: Express, app: AppContext) {
     const key = `mfa-fail:${ctx!.sub}`;
     if (app.rateLimiter.blocked(key, 5, 15 * 60_000) !== null) throw new ContractError("RATE_LIMITED");
     try {
-      const tokens = await app.auth.mfaVerify(ctx!, body.code, clientOf(req, ip));
+      let tokens;
+      if (body.recovery_code) {
+        const res = await app.auth.mfaVerifyRecovery(ctx!, body.recovery_code, clientOf(req, ip));
+        await app.audit.append({ actorId: ctx!.sub, action: "user.mfa_recovery_used", target: `user:${ctx!.sub}`, meta: { remaining: res.remaining } });
+        tokens = res.tokens;
+      } else {
+        tokens = await app.auth.mfaVerify(ctx!, body.code!, clientOf(req, ip));
+      }
       app.rateLimiter.clear(key);
       return tokens;
     } catch (e) {

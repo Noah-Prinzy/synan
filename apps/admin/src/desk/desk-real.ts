@@ -75,7 +75,8 @@ export function createRealDesk(client: ApiClient, auth: AdminAuth): DeskApi {
     deskCode: (body) => client.call("deskCode", { body: { identifier: body.identifier } }),
 
     async verifyMfa(body) {
-      await auth.stepUp(body.code);
+      if (body.recovery_code) await auth.stepUpWithRecoveryCode(body.recovery_code);
+      else await auth.stepUp(body.code ?? "");
       return { ok: true as const };
     },
 

@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
 /** High-entropy opaque token, base64url. 32 bytes = 256 bits. Never sequential, never a DB id. */
 export function randomToken(bytes = 32): string {
@@ -117,4 +117,27 @@ export function verifyTotp(secretB32: string, code: string, atMs: number): numbe
     if (safeEqual(totp(secretB32, t), code)) return Math.floor(t / 1000 / 30);
   }
   return null;
+}
+
+/* ----------------------------------------------------- MFA recovery codes */
+
+/** Unambiguous 32-character alphabet (no 0/O, 1/I/L): 12 chars = 60 bits of entropy per code. */
+const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Generates `count` (default 8) formatted single-use recovery codes (`XXXX-XXXX-XXXX`). */
+export function generateRecoveryCodes(count = 8): string[] {
+  const out = new Set<string>();
+  while (out.size < count) {
+    const raw = Array.from({ length: 12 }, () => RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length)]).join("");
+    out.add(`${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`);
+  }
+  return [...out];
+}
+
+export function normalizeRecoveryCode(raw: string): string {
+  return raw.replace(/[\s-]+/g, "").toUpperCase();
+}
+
+export function hashRecoveryCode(raw: string): string {
+  return sha256b64url(normalizeRecoveryCode(raw));
 }

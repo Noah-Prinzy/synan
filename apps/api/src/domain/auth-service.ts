@@ -18,7 +18,7 @@ import type { Principal, TokenPair } from "@synan/contracts/rest";
 import { API_BRAND } from "../brand.js";
 import type { Config } from "../config.js";
 import type { Clock } from "../lib/clock.js";
-import { hashPassword, randomToken, sha256b64url, verifyPassword, verifyTotp } from "../lib/crypto.js";
+import { generateRecoveryCodes, hashPassword, hashRecoveryCode, randomToken, sha256b64url, verifyPassword, verifyTotp } from "../lib/crypto.js";
 import type { MailService } from "./mail.js";
 import type { AttendeeRow, Repos, UserRow } from "../repo/types.js";
 import { generateEd25519, importPrivate, importPublic, type Key } from "./keys.js";
@@ -299,18 +299,50 @@ export class AuthService {
   }
 
   /**
-   * Complete TOTP enrolment (03 §3): mark the confirmation time-step spent so the code cannot be
-   * replayed against /auth/mfa/verify, revoke the pre-MFA session family, and issue a stepped-up
-   * token pair directly so the confirmation code counts as the initial 15-minute step-up.
+   * Step up with a single-use MFA recovery code (roadmap fault 22). Consumes the code atomically,
+   * revokes the pre-MFA session family, and returns stepped-up tokens plus remaining code count.
    */
-  async completeMfaEnrolment(ctx: AuthContext, step: number, client?: ClientContext): Promise<TokenPair> {
+  async mfaVerifyRecovery(ctx: AuthContext, recoveryCode: string, client?: ClientContext): Promise<{ tokens: TokenPair; remaining: number }> {
+    if (ctx.kind === "attendee") throw new ContractError("FORBIDDEN");
+    const user = await this.repos.users.byId(ctx.sub);
+    if (!user) throw new ContractError("UNAUTHENTICATED");
+    if (!user.mfa_secret || !user.mfa_enrolled_at) throw new ContractError("MFA_NOT_ENROLLED");
+    const now = this.now();
+    const ok = await this.repos.users.consumeMfaRecoveryCode(user.id, hashRecoveryCode(recoveryCode), new Date(now));
+    if (!ok) throw new ContractError("INVALID_MFA_CODE", "That recovery code is invalid or was already used.");
+    const remaining = await this.repos.users.countMfaRecoveryCodes(user.id);
+    await this.repos.auth.revokeFamily(ctx.sid, "mfa_step_up", new Date(now));
+    const tokens = await this.startFamily({ sub: user.id, kind: ctx.kind, role: user.role, mfaAt: now }, user, client);
+    return { tokens, remaining };
+  }
+
+  /** Generates 8 fresh single-use recovery codes and replaces all earlier codes for this user. */
+  async regenerateRecoveryCodes(ctx: AuthContext): Promise<{ recovery_codes: string[]; remaining: number }> {
+    if (ctx.kind === "attendee") throw new ContractError("FORBIDDEN");
+    const user = await this.repos.users.byId(ctx.sub);
+    if (!user) throw new ContractError("UNAUTHENTICATED");
+    if (!user.mfa_secret || !user.mfa_enrolled_at) throw new ContractError("MFA_NOT_ENROLLED");
+    const codes = generateRecoveryCodes(8);
+    await this.repos.users.replaceMfaRecoveryCodes(user.id, codes.map(hashRecoveryCode), new Date(this.now()));
+    return { recovery_codes: codes, remaining: codes.length };
+  }
+
+  /**
+   * Complete TOTP enrolment (03 §3): mark the confirmation time-step spent so the code cannot be
+   * replayed against /auth/mfa/verify, generate 8 single-use recovery codes (fault 22), revoke the
+   * pre-MFA session family, and issue a stepped-up token pair directly.
+   */
+  async completeMfaEnrolment(ctx: AuthContext, step: number, client?: ClientContext): Promise<TokenPair & { recovery_codes: string[] }> {
     if (ctx.kind === "attendee") throw new ContractError("FORBIDDEN");
     const user = await this.repos.users.byId(ctx.sub);
     if (!user) throw new ContractError("UNAUTHENTICATED");
     const now = this.now();
     this.lastTotpStep.set(user.id, step);
+    const recovery_codes = generateRecoveryCodes(8);
+    await this.repos.users.replaceMfaRecoveryCodes(user.id, recovery_codes.map(hashRecoveryCode), new Date(now));
     await this.repos.auth.revokeFamily(ctx.sid, "mfa_step_up", new Date(now));
-    return this.startFamily({ sub: user.id, kind: ctx.kind, role: user.role, mfaAt: now }, user, client);
+    const tokens = await this.startFamily({ sub: user.id, kind: ctx.kind, role: user.role, mfaAt: now }, user, client);
+    return { ...tokens, recovery_codes };
   }
 
   /**

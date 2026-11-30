@@ -170,6 +170,8 @@ export interface RegistrationRow {
   zone_presence_consent_at: Date | null;
   /** First admission at this event; survives the purge (attendance reporting). */
   checked_in_at: Date | null;
+  /** Per-registration answers to this event's custom questions (encrypted at rest on SQL, scrubbed on erasure). */
+  answers?: Record<string, unknown>;
   created_at: Date;
 }
 export interface AccessRuleRow {
@@ -428,6 +430,12 @@ export interface UsersRepo {
   readPendingMfaSecret(id: string, now: Date): Promise<string | null>;
   /** Compare-and-swap: the pending secret becomes the active one. */
   confirmMfaEnrolment(id: string, now: Date): Promise<boolean>;
+  /** Replace all MFA recovery code hashes for a user atomically (roadmap fault 22). */
+  replaceMfaRecoveryCodes(id: string, hashes: readonly string[], now: Date): Promise<void>;
+  /** Atomically consume one unused recovery code hash; true iff matched and spent. */
+  consumeMfaRecoveryCode(id: string, hash: string, now: Date): Promise<boolean>;
+  /** Count of unused recovery codes remaining for a user. */
+  countMfaRecoveryCodes(id: string): Promise<number>;
 }
 export interface AttendeesRepo {
   byEmail(email: string): Promise<AttendeeRow | null>;
@@ -560,8 +568,8 @@ export interface RegistrationsRepo {
   clearCheckedIn(id: string, at: Date): Promise<void>;
   /** `duplicate` when the attendee is already registered for the event (registrations_event_attendee_uq). */
   insert(row: RegistrationRow & { invitation_id?: string | null }): Promise<"ok" | "duplicate">;
-  /** Tier and state changes. Bumps the event's revocation epoch like the database trigger does. */
-  update(id: string, patch: Partial<Pick<RegistrationRow, "tier" | "state">>): Promise<RegistrationRow>;
+  /** Tier, state, and per-registration answer changes. Bumps the event's revocation epoch like the database trigger does. */
+  update(id: string, patch: Partial<Pick<RegistrationRow, "tier" | "state" | "answers">>): Promise<RegistrationRow>;
   /** Registration counts per attendee (cancelled excluded). */
   countByAttendee(attendeeIds: readonly string[]): Promise<Map<string, number>>;
   /** Per event: registrations not cancelled, and how many of them checked in. */

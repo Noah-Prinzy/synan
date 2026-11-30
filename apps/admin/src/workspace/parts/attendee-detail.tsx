@@ -20,9 +20,19 @@ import { configure } from "../../live/backend";
 import { ReviewPass } from "../../people/review-pass";
 import { CREDENTIAL_VIEW, REGISTRATION_VIEW } from "./copy";
 
+function formatAnswerValue(value: string | boolean | string[]): string {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.join(", ");
+  return value;
+}
+
 export function AttendeeFacts({ row, timeZone }: { row: AttendeeListRow; timeZone: string }) {
   const credential = row.credential_state ? CREDENTIAL_VIEW[row.credential_state] : null;
   const registration = REGISTRATION_VIEW[row.state];
+  const answerRows: [string, ReactNode][] = Object.entries(row.answers ?? {}).map(([key, value]) => [
+    key.replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase()),
+    <span key={`ans-${key}`} className="break-words">{formatAnswerValue(value)}</span>,
+  ]);
   return (
     <KeyValues
       rows={[
@@ -55,13 +65,14 @@ export function AttendeeFacts({ row, timeZone }: { row: AttendeeListRow; timeZon
             <span className="text-muted-foreground">—</span>
           ),
         ],
+        ...answerRows,
         ["Registration ID", <span key="id" className="font-mono text-12 break-all text-muted-foreground">{row.registration_id}</span>],
       ]}
     />
   );
 }
 
-/** A pass under review gets its decision here; then the operator's actions on the attendee. */
+/** Pending VIP requests and passes under review get their decision here; then the operator's actions on the attendee. */
 export function AttendeeActions({
   row,
   eventId,
@@ -72,10 +83,22 @@ export function AttendeeActions({
   onChange: (row: AttendeeListRow) => void;
 }) {
   const can = useCan();
-  // Keep the block (and its confirmation) on screen after the pass leaves review.
+  // Keep the block (and its confirmation) on screen after the pass leaves review or approval.
   const [decided, setDecided] = useState<string | null>(null);
+  const [approvedId, setApprovedId] = useState<string | null>(null);
   return (
     <>
+      {(row.state === "pending_approval" || approvedId === row.registration_id) && can("attendees.manage") ? (
+        <ApprovalDecision
+          key={`approve-${row.registration_id}`}
+          row={row}
+          eventId={eventId}
+          onDone={(next) => {
+            setApprovedId(next.registration_id);
+            onChange(next);
+          }}
+        />
+      ) : null}
       {(row.credential_state === "suspended_review" || decided === row.registration_id) && can("credentials.review") ? (
         <ReviewPass
           key={row.registration_id}
@@ -90,6 +113,77 @@ export function AttendeeActions({
       ) : null}
       {can("attendees.manage") ? <ManageActions key={row.registration_id} row={row} eventId={eventId} onChange={onChange} /> : null}
     </>
+  );
+}
+
+function ApprovalDecision({
+  row,
+  eventId,
+  onDone,
+}: {
+  row: AttendeeListRow;
+  eventId: string;
+  onDone: (row: DeskAttendee) => void;
+}) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [result, setResult] = useState<"approve" | "reject" | null>(null);
+  const [problem, setProblem] = useState<{ tone: "neutral" | "warning" | "danger"; text: string } | null>(null);
+  const noteId = useId();
+
+  const decide = async (decision: "approve" | "reject") => {
+    if (busy) return;
+    setBusy(decision);
+    setProblem(null);
+    try {
+      const next = await configure.decideRegistration(eventId, row.registration_id, {
+        decision,
+        ...(note.trim().length >= 3 ? { reason: note.trim() } : {}),
+      });
+      setResult(decision);
+      onDone(next);
+    } catch (error) {
+      const field = fieldErrors(error).decision ?? fieldErrors(error).reason;
+      setProblem(field ? { tone: "danger", text: field } : failureWords(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (result) {
+    return (
+      <div role="status" className="px-4 py-4 sm:px-5">
+        {result === "approve" ? (
+          <RewardMoment className="text-13 text-success">
+            {TIER_LABEL[row.tier]} approved · pass issued{row.email ? ` and sent to ${row.email}` : ""}
+          </RewardMoment>
+        ) : (
+          <p className="flex items-center gap-2 text-13 text-destructive">
+            <SignalShape state="stop" /> Request declined · registration cancelled, no pass issued
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3 px-4 py-4 sm:px-5">
+      <Notice tone="warning">
+        Awaiting organiser approval for {TIER_LABEL[row.tier]}. No pass is active until approved; both decisions ask for your second factor.
+      </Notice>
+      <Field label="Note for the audit log (optional)" id={noteId}>
+        <TextArea rows={2} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Optional context for approving or declining" />
+      </Field>
+      {problem ? <Notice tone={problem.tone}>{problem.text}</Notice> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" size="compact" loading={busy === "approve"} disabled={busy !== null} onClick={() => void decide("approve")}>
+          Approve {TIER_LABEL[row.tier]} & issue pass
+        </Button>
+        <Button variant="danger" size="compact" loading={busy === "reject"} disabled={busy !== null} onClick={() => void decide("reject")}>
+          Decline request
+        </Button>
+      </div>
+    </div>
   );
 }
 

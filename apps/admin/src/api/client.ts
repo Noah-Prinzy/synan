@@ -60,10 +60,11 @@ export interface StepUpRequest {
 }
 
 /**
- * The UI's answer: a six-digit code to verify, an already-stepped-up session from confirming MFA
- * enrolment (POST /auth/mfa/enrol/confirm counts as a step-up, 03 §3), or cancel.
+ * The UI's answer: a six-digit code or single-use recovery code to verify, an already-stepped-up
+ * session from confirming MFA enrolment (POST /auth/mfa/enrol/confirm counts as a step-up, 03 §3),
+ * or cancel.
  */
-export type StepUpAnswer = { code: string } | { enrolled: OperatorSession } | { cancel: true };
+export type StepUpAnswer = { code: string } | { recoveryCode: string } | { enrolled: OperatorSession } | { cancel: true };
 export type StepUpHandler = (request: StepUpRequest) => Promise<StepUpAnswer>;
 
 /**
@@ -73,16 +74,24 @@ export type StepUpHandler = (request: StepUpRequest) => Promise<StepUpAnswer>;
  */
 export type StepUpOutcome = { ok: true } | { ok: false; error: unknown };
 
+export interface EnrolmentConfirmation {
+  session: OperatorSession;
+  /** Eight single-use recovery codes returned once at enrolment confirmation (roadmap fault 22). */
+  recoveryCodes: string[];
+}
+
 export interface ApiClient {
   call<K extends EndpointName>(name: K, input?: CallInput<K>, options?: CallOptions): Promise<CallResult<K>>;
   /** POST /auth/login. Stores the session. INVALID_CREDENTIALS / RATE_LIMITED on failure. */
   signIn(email: string, password: string): Promise<OperatorSession>;
   /** Forget the session here at once; end the family on the server (best effort). */
   signOut(): Promise<void>;
-  /** POST /auth/mfa/verify with a code (no prompt): the session becomes stepped up for 15 minutes. */
+  /** POST /auth/mfa/verify with a 6-digit TOTP code (no prompt): the session becomes stepped up for 15 minutes. */
   stepUp(code: string): Promise<OperatorSession>;
-  /** POST /auth/mfa/enrol/confirm: finishes set-up and stores the stepped-up session (03 §3). */
-  confirmEnrolment(code: string): Promise<OperatorSession>;
+  /** POST /auth/mfa/verify with a single-use recovery code (no prompt): steps up for 15 minutes. */
+  stepUpWithRecoveryCode(recoveryCode: string): Promise<OperatorSession>;
+  /** POST /auth/mfa/enrol/confirm: finishes set-up, stores the stepped-up session, and returns one-time recovery codes. */
+  confirmEnrolment(code: string): Promise<EnrolmentConfirmation>;
   /** Register the UI's step-up prompt. Only one at a time; returns an unregister. */
   onStepUp(handler: StepUpHandler): () => void;
   /** Told once per prompt how it ended, so the prompt can close (or explain) when no retry follows. */
@@ -298,23 +307,24 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   /** POST /auth/mfa/verify under the auth lock (it replaces the session family). */
-  async function verifyCode(code: string): Promise<OperatorSession> {
+  async function verifyStepUp(body: { code: string } | { recovery_code: string }): Promise<OperatorSession> {
     const current = await usable();
     return lock(LOCK_NAME, async () => {
       // Use whatever pair is current after waiting for the lock (another tab may have refreshed).
       const latest = session.read() ?? current;
-      const pair = (await send("mfaVerify", { body: { code } }, latest.access_token)) as TokenPair;
+      const pair = (await send("mfaVerify", { body }, latest.access_token)) as TokenPair;
       return session.save(pair, "step-up");
     });
   }
 
-  /** POST /auth/mfa/enrol/confirm under the auth lock: completes enrolment and steps up the session. */
-  async function confirmEnrolmentCode(code: string): Promise<OperatorSession> {
+  /** POST /auth/mfa/enrol/confirm under the auth lock: completes enrolment, returns stepped-up session & recovery codes. */
+  async function confirmEnrolmentCode(code: string): Promise<EnrolmentConfirmation> {
     const current = await usable();
     return lock(LOCK_NAME, async () => {
       const latest = session.read() ?? current;
-      const pair = (await send("mfaEnrolConfirm", { body: { code } }, latest.access_token)) as TokenPair;
-      return session.save(pair, "step-up");
+      const res = await send("mfaEnrolConfirm", { body: { code } }, latest.access_token);
+      const saved = session.save(res as TokenPair, "step-up");
+      return { session: saved, recoveryCodes: res.recovery_codes ?? [] };
     });
   }
 
@@ -329,7 +339,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         if ("cancel" in answer) throw original;
         if ("enrolled" in answer) return answer.enrolled;
         try {
-          return await verifyCode(answer.code.trim());
+          return "recoveryCode" in answer
+            ? await verifyStepUp({ recovery_code: answer.recoveryCode.trim() })
+            : await verifyStepUp({ code: answer.code.trim() });
         } catch (error) {
           const retryable = error instanceof ApiFailure && (error.code === "INVALID_MFA_CODE" || (error.code === "VALIDATION_FAILED" && error.status === 0));
           if (!retryable) throw error;
@@ -397,7 +409,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       session.clear();
       if (ending) await send("logout", {}, ending.access_token).catch(() => undefined);
     },
-    stepUp: (code) => verifyCode(code.trim()),
+    stepUp: (code) => verifyStepUp({ code: code.trim() }),
+    stepUpWithRecoveryCode: (recoveryCode) => verifyStepUp({ recovery_code: recoveryCode.trim() }),
     confirmEnrolment: (code) => confirmEnrolmentCode(code.trim()),
     onStepUp(handler) {
       stepUpHandler = handler;

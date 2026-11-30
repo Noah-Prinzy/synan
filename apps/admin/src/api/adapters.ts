@@ -295,6 +295,7 @@ export function toAttendeeRow(r: RegistrationRow): AttendeeListRow {
     band_hint: r.band_hint ?? null,
     checked_in: !!r.checked_in_at,
     last_scan_at: null,
+    ...(r.answers && Object.keys(r.answers).length ? { answers: r.answers } : {}),
   };
 }
 

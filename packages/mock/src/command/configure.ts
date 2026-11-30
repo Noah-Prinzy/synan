@@ -206,6 +206,7 @@ export interface AccessRuleSet {
 export interface AttendeeQuery {
   q?: string;
   tier?: AttendeeTier;
+  state?: RegistrationState;
   credential?: CredentialState;
   /** Registered but no band bound yet. */
   unbound?: boolean;
@@ -224,6 +225,8 @@ export interface AttendeeListRow {
   band_hint: string | null;
   checked_in: boolean;
   last_scan_at: string | null;
+  /** Per-registration answers to this event's custom questions (roadmap fault 1). */
+  answers?: Record<string, string | boolean | string[]>;
 }
 
 export interface CredentialOverview {
@@ -367,6 +370,8 @@ export interface ConfigureApi {
   revokeCredential(eventId: string, registrationId: string, body: RevokeBody): Promise<DeskAttendee>;
   /** Change the registration's tier (second factor on the real API). Frozen once the event closes. */
   changeTier(eventId: string, registrationId: string, body: ChangeTierBody): Promise<DeskAttendee>;
+  /** Approve or reject a pending_approval registration (VIP approval queue, roadmap fault 4). */
+  decideRegistration(eventId: string, registrationId: string, body: { decision: "approve" | "reject"; reason?: string }): Promise<DeskAttendee>;
   deskStock(eventId: string): Promise<DeskStock>;
 
   staff(): Promise<StaffRow[]>;
@@ -1468,6 +1473,7 @@ export function createConfigureMock(options: ConfigureOptions): ConfigureApi {
       const items = all.filter(
         (row) =>
           (!query.tier || row.tier === query.tier) &&
+          (!query.state || row.state === query.state) &&
           (!query.credential || row.credential_state === query.credential) &&
           (!query.unbound || row.band_hint === null) &&
           (!q ||
@@ -1640,6 +1646,24 @@ export function createConfigureMock(options: ConfigureOptions): ConfigureApi {
         throw new MockApiError("VALIDATION_FAILED", { reason: "Write a short note on why: it goes in the audit log." });
       }
       row.tier = body.tier;
+      return deskView(row);
+    },
+
+    async decideRegistration(eventId, registrationId, body) {
+      await wait(Math.min(latency * 2, 600));
+      const { row, record } = deskRow(eventId, registrationId);
+      if (record.state === "closed" || record.state === "archived") {
+        throw new MockApiError("CONFLICT", { decision: "The event is closed." });
+      }
+      if (row.state !== "pending_approval") {
+        throw new MockApiError("CONFLICT", { decision: "This registration is not awaiting approval." });
+      }
+      if (body.decision === "approve") {
+        row.state = "confirmed";
+        if (!row.credential_state) row.credential_state = "issued";
+      } else {
+        row.state = "cancelled";
+      }
       return deskView(row);
     },
 

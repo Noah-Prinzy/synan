@@ -3,7 +3,7 @@
  * enrolment, and attendee search.
  */
 import { randomInt } from "node:crypto";
-import { and, asc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { hashToken, newToken } from "./auth";
 import { bindCarrier } from "./carriers";
 import type { AnyDb } from "./client";
@@ -11,7 +11,7 @@ import { setVaultScope } from "./client";
 import type { Cipher } from "./crypto/index";
 import { credentials } from "./schema/credentials";
 import { registrations } from "./schema/entitlement";
-import { user_invites } from "./schema/auth2";
+import { mfa_recovery_codes, user_invites } from "./schema/auth2";
 import { users } from "./schema/people";
 import { attendees } from "./schema/vault";
 import { decryptAttendeeRow, type AttendeeIdentity } from "./secrets";
@@ -228,6 +228,39 @@ export async function confirmMfaEnrolment(db: DbOrTx, cipher: Cipher, userId: st
 /** Abandons a pending enrolment. */
 export async function cancelMfaEnrolment(db: DbOrTx, userId: string): Promise<void> {
   await db.update(users).set({ mfa_pending_secret_enc: null, mfa_pending_expires_at: null }).where(eq(users.id, userId));
+}
+
+/** Replaces a user's MFA recovery codes atomically (hashes only; never stores plaintext). */
+export async function replaceMfaRecoveryCodes(db: DbOrTx, userId: string, codeHashes: readonly string[], now?: Date): Promise<void> {
+  const at = now ?? new Date();
+  const apply = async (tx: DbOrTx) => {
+    await tx.delete(mfa_recovery_codes).where(eq(mfa_recovery_codes.user_id, userId));
+    if (codeHashes.length > 0) {
+      await tx.insert(mfa_recovery_codes).values(codeHashes.map((code_hash) => ({ user_id: userId, code_hash, created_at: at })));
+    }
+  };
+  if ("rollback" in db) await apply(db);
+  else await (db as AnyDb).transaction(apply);
+}
+
+/** Atomically consumes a single unused recovery code hash for `userId`. True iff matched and spent. */
+export async function consumeMfaRecoveryCode(db: DbOrTx, userId: string, codeHash: string, now?: Date): Promise<boolean> {
+  const at = now ?? new Date();
+  const updated = await db
+    .update(mfa_recovery_codes)
+    .set({ used_at: at })
+    .where(and(eq(mfa_recovery_codes.user_id, userId), eq(mfa_recovery_codes.code_hash, codeHash), isNull(mfa_recovery_codes.used_at)))
+    .returning({ id: mfa_recovery_codes.id });
+  return updated.length === 1;
+}
+
+/** Number of unused MFA recovery codes remaining for `userId`. */
+export async function countUnusedMfaRecoveryCodes(db: DbOrTx, userId: string): Promise<number> {
+  const r = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(mfa_recovery_codes)
+    .where(and(eq(mfa_recovery_codes.user_id, userId), isNull(mfa_recovery_codes.used_at)));
+  return Number(r[0]?.n ?? 0);
 }
 
 /* ------------------------------------------------------------------ search */
