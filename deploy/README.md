@@ -49,7 +49,7 @@ Create the initial Admin account (idempotent — safe to run again):
 gcloud compute ssh synan-api --zone=us-central1-a --command="
   cd /opt/synan &&
   sudo docker compose -f deploy/docker-compose.yml --env-file deploy/.env.prod exec -T api \
-    pnpm --filter @synan/api bootstrap:admin
+    node apps/api/dist/bootstrap-admin.mjs
 "
 ```
 
@@ -79,3 +79,26 @@ sudo docker compose -f deploy/docker-compose.yml --env-file deploy/.env.prod up 
 ## 5. Switching to a Custom Domain Later
 
 Point an `A` record (e.g. `api.yourdomain.com`) to the VM's static IP, update `API_DOMAIN=api.yourdomain.com` in `/opt/synan/deploy/.env.prod`, restart `api`, `worker`, and `caddy`, and update `VITE_API_URL` in Vercel.
+
+## 6. Automated Daily PostgreSQL Backups
+
+`deploy/backup-pg.sh` writes compressed PostgreSQL custom-format dumps (`pg_dump --format=custom --compress=6`) to `/var/backups/synan` (mode `0600`), prunes local dumps older than 14 days, and optionally uploads each dump to `BACKUP_GCS_BUCKET` (e.g. `gs://synan-ug-2026-pg-backups`).
+
+Run manually on the VM:
+
+```bash
+sudo bash /opt/synan/deploy/backup-pg.sh
+```
+
+Schedule daily at 03:15 UTC via `/etc/cron.d/synan-pg-backup`:
+
+```text
+15 3 * * * root /opt/synan/deploy/backup-pg.sh >> /var/log/synan-backup.log 2>&1
+```
+
+Restore from a dump:
+
+```bash
+sudo docker compose -f /opt/synan/deploy/docker-compose.yml --env-file /opt/synan/deploy/.env.prod \
+  exec -T postgres pg_restore -U synan_admin -d synan --clean --if-exists < /var/backups/synan/<file>.dump
+```

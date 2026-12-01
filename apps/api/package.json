@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts --seed=dev",
     "start": "tsx src/main.ts",
+    "build": "node ../../scripts/build-api.mjs",
     "worker": "tsx src/worker.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
@@ -32,6 +33,7 @@
     "@types/express": "^5.0.3",
     "@types/node": "^24.0.0",
     "@types/ws": "^8.18.1",
+    "esbuild": "^0.28.2",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.4"

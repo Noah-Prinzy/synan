@@ -1,28 +1,55 @@
 # Synan backend runtime image (Node 24 — matches CI and real-PostgreSQL test environment).
-# Builds only backend workspaces (@synan/contracts, @synan/db, @synan/api) to keep image size and
-# memory footprint low on a GCP Always Free e2-micro VM (1 GB RAM).
-FROM node:24-slim AS base
+# Multi-stage build:
+#   1. builder: compiles @synan/db and @synan/api (+ inlined @synan/contracts) into standalone
+#      Node 24 ESM bundles with esbuild.
+#   2. runtime: installs production-only dependencies and runs directly on `node` with zero
+#      tsx, pnpm, or corepack overhead (~150-250 MB RAM saved on GCP Always Free e2-micro).
+
+FROM node:24-slim AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV COREPACK_HOME="/pnpm/corepack"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate && chmod -R a+rX /pnpm
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
 
 WORKDIR /app
 
-# Copy workspace manifests and lockfile first for layer caching.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 
-# Install backend dependencies only (filtered workspace install; frozen lockfile).
 RUN pnpm install --frozen-lockfile --filter @synan/api... --filter @synan/db...
 
-# Copy backend source and SQL migrations.
 COPY packages/contracts/ ./packages/contracts/
 COPY packages/db/ ./packages/db/
 COPY apps/api/ ./apps/api/
+COPY scripts/build-api.mjs ./scripts/build-api.mjs
+
+RUN node scripts/build-api.mjs
+
+FROM node:24-slim AS runtime
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/db/package.json ./packages/db/
+COPY apps/api/package.json ./apps/api/
+
+# Install production dependencies only and remove package-manager caches in the same layer.
+RUN PNPM_HOME=/pnpm COREPACK_HOME=/pnpm/corepack PATH="/pnpm:$PATH" sh -ec ' \
+      corepack enable && \
+      corepack prepare pnpm@10.32.1 --activate && \
+      pnpm install --frozen-lockfile --prod --filter @synan/api... --filter @synan/db... && \
+      pnpm store prune && \
+      rm -rf /pnpm /root/.cache /root/.local/share/pnpm \
+    '
+
+# Copy compiled bundles and SQL migrations.
+COPY --from=builder /app/packages/db/dist ./packages/db/dist
+COPY --from=builder /app/packages/db/migrations ./packages/db/migrations
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
 
 # Writable directory for encrypted report exports (mounted as a Docker volume in production).
 # Avoid `chown -R /app`: copying up node_modules into a second layer stalls low-IOPS e2-micro disks.
@@ -40,4 +67,4 @@ EXPOSE 5180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 5180) + '/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["pnpm", "--filter", "@synan/api", "start"]
+CMD ["node", "apps/api/dist/main.mjs"]

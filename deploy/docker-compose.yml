@@ -51,7 +51,7 @@ services:
       PG_VAULT_PASSWORD: ${PG_VAULT_PASSWORD:?PG_VAULT_PASSWORD is required}
       PG_SCAN_PASSWORD: ${PG_SCAN_PASSWORD:?PG_SCAN_PASSWORD is required}
       PG_JOBS_PASSWORD: ${PG_JOBS_PASSWORD:?PG_JOBS_PASSWORD is required}
-    command: ["pnpm", "--filter", "@synan/db", "db:init"]
+    command: ["node", "packages/db/dist/init-prod.mjs"]
 
   api:
     image: synan-api:latest
@@ -115,7 +115,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    command: ["pnpm", "--filter", "@synan/api", "worker"]
+    command: ["node", "apps/api/dist/worker.mjs"]
     environment:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=192

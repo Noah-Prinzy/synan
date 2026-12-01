@@ -114,7 +114,8 @@ describe("Noble pure-JS Ed25519 + SHA-256 adapter", () => {
     };
     const jws = await signAllowlist(allowKey, payload);
     expect(await verifyAllowlistJws(jws, allowKey.published.kid, nobleKeys, nowMs, noble)).toEqual(payload);
-    const badJws = `${jws.slice(0, -2)}AA`;
+    const [jwsH, jwsP, jwsS] = jws.split(".");
+    const badJws = `${jwsH}.${jwsP}.${jwsS![0] === "A" ? "B" : "A"}${jwsS!.slice(1)}`;
     await expect(verifyAllowlistJws(badJws, allowKey.published.kid, nobleKeys, nowMs, noble)).rejects.toBeInstanceOf(AllowlistRejected);
   });
 
