@@ -41,7 +41,7 @@ export default function AttendeeLookup() {
 }
 
 function Lookup() {
-  const { event } = useCommand();
+  const { event, events } = useCommand();
   const { can } = useSession();
   useDocumentTitle(event ? `Attendees · ${event.title}` : "Attendees");
   const wide = useMedia("(min-width: 80rem)");
@@ -100,7 +100,14 @@ function Lookup() {
         : current,
     );
 
-  if (!event) return <LoadingState label="Loading events…" />;
+  if (events === null) return <LoadingState label="Loading events…" />;
+  if (!event) {
+    return (
+      <EmptyState title="No events yet" className={GUTTER_X}>
+        Create an event first to look up attendees, inspect passes, and review wristband bindings.
+      </EmptyState>
+    );
+  }
 
   const items = load.status === "ready" ? load.items : [];
   const selected = items.find((row) => row.registration_id === openId) ?? null;

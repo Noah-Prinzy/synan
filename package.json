@@ -31,5 +31,10 @@
   },
   "devDependencies": {
     "typescript": "^5.9.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": ">=7.1.0"
+    }
   }
 }

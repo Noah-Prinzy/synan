@@ -56,11 +56,11 @@ describe("staff", () => {
   it("summarises a shift and hands it over once, audited", async () => {
     const p = await attendeeWithCredential(db, v.eventId);
     const base = { staff_user_id: guard };
-    await scan(db, v, v.cpAin, p.ephemeralId, "admitted", "2026-12-01T09:00:00Z", base);
-    await scan(db, v, v.cpAin, p.ephemeralId, "duplicate_read", "2026-12-01T09:00:10Z", base);
-    await scan(db, v, v.cpAin, null, "unknown_token", "2026-12-01T09:30:00Z", base);
+    await scan(db, v, v.cpAin, p.ephemeralId, "admitted", "2026-12-01T09:00:00Z", { ...base, received_at: T("09:00") });
+    await scan(db, v, v.cpAin, p.ephemeralId, "duplicate_read", "2026-12-01T09:00:10Z", { ...base, received_at: T("09:00") });
+    await scan(db, v, v.cpAin, null, "unknown_token", "2026-12-01T09:30:00Z", { ...base, received_at: T("09:30") });
     await scan(db, v, v.cpAin, p.ephemeralId, "already_inside", "2026-12-01T10:00:00Z", { ...base, offline_bool: true, received_at: T("12:30") });
-    await scan(db, v, v.cpAin, p.ephemeralId, "admitted", "2026-12-01T13:00:00Z", base); // after the shift
+    await scan(db, v, v.cpAin, p.ephemeralId, "admitted", "2026-12-01T13:00:00Z", { ...base, received_at: T("13:00") }); // after the shift
     const sum = (await shiftHandoverSummary(db, assignment))!;
     expect(sum).toMatchObject({ scans: 4, let_through: 2, refused: 1, duplicates: 1, offline: 1, late_synced: 1 });
     expect(sum.by_result).toEqual({ admitted: 1, duplicate_read: 1, unknown_token: 1, already_inside: 1 });

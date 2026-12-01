@@ -42,7 +42,7 @@ const PANEL = "bg-surface shadow-depth";
 const COLUMNS = "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]";
 
 export default function CommandCenter() {
-  const { store, event } = useCommand();
+  const { store, event, events } = useCommand();
   const load = useSlice(store.load);
   const layout = useSlice(store.layout);
   const linkStatus = useSliceValue(store.link, (l) => l.status);
@@ -74,8 +74,9 @@ export default function CommandCenter() {
     document.title = event ? `Command Center · ${event.title} · ${surfaceName("admin")}` : `Command Center · ${surfaceName("admin")}`;
   }, [event]);
 
-  // Every hook is above this line: the not-live state returns early.
+  // Every hook is above this line: the not-live and empty-organisation states return early.
   if (load.status === "not-live") return <NotLive />;
+  if (load.status === "idle" && events !== null && !event) return <NoEvents />;
 
   const ready = load.status === "ready" && layout !== null;
   const stale = ready && linkStatus !== "live";
@@ -473,6 +474,47 @@ function NotLive() {
         <span className="font-mono tabular-nums">{formatNumber((events ?? []).length)}</span> events in the organisation ·
         readiness and schedule live in the event workspace.
       </p>
+    </div>
+  );
+}
+
+function NoEvents() {
+  const can = useCan();
+  return (
+    <div className={PAGE}>
+      <header className="pb-4">
+        <p className="eyebrow-mono flex items-center gap-2">
+          <SignalShape state="idle" /> Ready to set up
+        </p>
+        <h1 className="type-statement mt-4">
+          <span className="sr-only">Command Center. </span>
+          No events yet.
+        </h1>
+        <p className="mt-4 max-w-[68ch] text-15 text-muted-foreground">
+          Set up your organisation and first venue, then create an event. Live attendance counts, room capacity, gate health and alerts appear here as soon as an event goes live.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {can("setup.run") ? (
+            <Link to="/setup" className={buttonClass("primary")}>
+              Set up organisation &amp; venue
+            </Link>
+          ) : null}
+          {can("events.edit") ? (
+            <Link to="/events/new" className={buttonClass(can("setup.run") ? "secondary" : "primary")}>
+              Create an event
+            </Link>
+          ) : can("events.list") ? (
+            <Link to="/events" className={buttonClass("secondary")}>
+              Open events
+            </Link>
+          ) : null}
+        </div>
+      </header>
+      <dl className={STRIP} aria-hidden="true">
+        {["On site now", "Checked in", "Rooms filling up", "Open alerts"].map((label) => (
+          <Figure key={label} label={label} value={<span className="text-muted-foreground">—</span>} />
+        ))}
+      </dl>
     </div>
   );
 }

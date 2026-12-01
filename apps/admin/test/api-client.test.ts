@@ -396,7 +396,17 @@ describe("the operator's session", () => {
       if (p === "/time") return json({ server_time: iso(NOW), epoch_ms: NOW, qr_leeway_s: 5, undo_window_s: 60 });
       if (p === "/auth/login") {
         sessionNum++;
-        return json(pair());
+        const now = Date.now();
+        return json(
+          TokenPair.parse({
+            token_type: "Bearer",
+            access_token: `access-signout-${sessionNum}`,
+            access_expires_at: iso(now + 10 * 60_000),
+            refresh_token: `refresh-signout-${String(sessionNum).padStart(8, "0")}`,
+            refresh_expires_at: iso(now + 12 * 3600_000),
+            principal: { sub: `u-signout-${sessionNum}`, kind: "operator", role: "organiser", email: "op@example.com", mfa: false, mfa_enrolled: true },
+          }),
+        );
       }
       if (p === "/auth/logout") return json({ ok: true });
       if (p === "/organizations/current") {

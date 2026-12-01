@@ -190,7 +190,7 @@ describe("email outbox", () => {
 
     const m = (await claimEmail(db, devCipher, id, { now: T("01T09:00:01") }))!;
     expect(m).toEqual({ id, template: "auth.link", to: "Attendee@Example.test", content: { subject: "Your sign-in link", text: "https://x.test/#t=SECRET-TOKEN" }, attempts: 1 });
-    expect(await claimEmail(db, devCipher, id)).toBeNull(); // in flight: a duplicate job does nothing
+    expect(await claimEmail(db, devCipher, id, { now: T("01T09:00:02") })).toBeNull(); // in flight: a duplicate job does nothing
     expect(await finishEmail(db, id, { ok: false, error: "421 try later" })).toBe("failed");
     expect((await claimEmail(db, devCipher, id, { maxAttempts: 2 }))!.attempts).toBe(2);
     expect(await finishEmail(db, id, { ok: false, error: "421 again" })).toBe("failed");

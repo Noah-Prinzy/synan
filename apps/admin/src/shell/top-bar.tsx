@@ -105,6 +105,11 @@ function EventSelector() {
               <span className="sr-only">. Change event</span>
               <ChevronDown aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0 text-muted-foreground" />
             </>
+          ) : events !== null ? (
+            <>
+              <span className="truncate text-13 text-muted-foreground">No events yet</span>
+              <ChevronDown aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0 text-muted-foreground" />
+            </>
           ) : (
             <span className="text-muted-foreground">Loading events…</span>
           )
