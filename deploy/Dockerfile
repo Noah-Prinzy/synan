@@ -4,8 +4,9 @@
 FROM node:24-slim AS base
 
 ENV PNPM_HOME="/pnpm"
+ENV COREPACK_HOME="/pnpm/corepack"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate && chmod -R a+rX /pnpm
 
 WORKDIR /app
 
@@ -24,7 +25,8 @@ COPY packages/db/ ./packages/db/
 COPY apps/api/ ./apps/api/
 
 # Writable directory for encrypted report exports (mounted as a Docker volume in production).
-RUN mkdir -p /data/reports && chown -R node:node /app /data/reports
+# Avoid `chown -R /app`: copying up node_modules into a second layer stalls low-IOPS e2-micro disks.
+RUN mkdir -p /data/reports && chown node:node /data/reports
 
 USER node
 
