@@ -61,7 +61,7 @@ jobs:
       fail-fast: false
       matrix:
         # Defined in scripts/run-suite.mjs. The real-server suites run in the realpg job, e2e in its own.
-        suite: [contracts, scanner-core, db, api-memory, api-pglite, scanner, scanner-mobile, attendee, admin]
+        suite: [contracts, scanner-core, db, api-memory, api-pglite, scanner, scanner-mobile, attendee-mobile, attendee, admin]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

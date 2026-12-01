@@ -1,14 +1,16 @@
 # Synan backend runtime image (Node 24 — matches CI and real-PostgreSQL test environment).
-# Multi-stage build:
-#   1. builder: compiles @synan/db and @synan/api (+ inlined @synan/contracts) into standalone
-#      Node 24 ESM bundles with esbuild.
-#   2. runtime: installs production-only dependencies and runs directly on `node` with zero
-#      tsx, pnpm, or corepack overhead (~150-250 MB RAM saved on GCP Always Free e2-micro).
+# Multi-stage build tuned for GCP Always Free e2-micro (1 GB RAM):
+#   1. builder: single network pnpm install (store at /pnpm/store) + esbuild compilation of
+#      @synan/db and @synan/api (+ inlined @synan/contracts) into standalone Node 24 ESM bundles.
+#   2. runtime: copies /pnpm/store from builder so BuildKit serializes stages (avoiding two
+#      concurrent pnpm installs thrashing 1 GB RAM) and installs --prod --offline in seconds,
+#      then strips pnpm/corepack caches so containers run directly on `node` without tsx.
 
 FROM node:24-slim AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV COREPACK_HOME="/pnpm/corepack"
+ENV PNPM_STORE_DIR="/pnpm/store"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
 
@@ -19,7 +21,7 @@ COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 
-RUN pnpm install --frozen-lockfile --filter @synan/api... --filter @synan/db...
+RUN pnpm install --frozen-lockfile --store-dir=/pnpm/store --network-concurrency=4 --filter @synan/api... --filter @synan/db...
 
 COPY packages/contracts/ ./packages/contracts/
 COPY packages/db/ ./packages/db/
@@ -37,12 +39,12 @@ COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 
-# Install production dependencies only and remove package-manager caches in the same layer.
+# Reuse the builder's pnpm binary and content-addressable store offline (zero network downloads),
+# install production dependencies only, then remove /pnpm in the same layer.
+COPY --from=builder /pnpm /pnpm
 RUN PNPM_HOME=/pnpm COREPACK_HOME=/pnpm/corepack PATH="/pnpm:$PATH" sh -ec ' \
       corepack enable && \
-      corepack prepare pnpm@10.32.1 --activate && \
-      pnpm install --frozen-lockfile --prod --filter @synan/api... --filter @synan/db... && \
-      pnpm store prune && \
+      pnpm install --frozen-lockfile --offline --prod --store-dir=/pnpm/store --filter @synan/api... --filter @synan/db... && \
       rm -rf /pnpm /root/.cache /root/.local/share/pnpm \
     '
 

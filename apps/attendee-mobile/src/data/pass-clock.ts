@@ -1,0 +1,88 @@
+/**
+ * Pure offline rotating QR code selector and pass view-model helpers.
+ * Mirrors apps/attendee/src/data/pass.ts so web and mobile rotate identically against server time.
+ */
+import type { MyCredential, PortalCode, PortalCodeBatch } from "@synan/contracts/rest";
+import type { PassDisplayState } from "../theme/tokens";
+
+export interface ActiveCodeSnapshot {
+  code: PortalCode | null;
+  remainingMs: number;
+  totalMs: number;
+  progress: number;
+  codesRemaining: number;
+  shouldPrefetch: boolean;
+}
+
+/** Maps a server MyCredential to the five verbatim pass states (docs/06 A4). */
+export function passDisplayState(credential: Pick<MyCredential, "state" | "carriers">): PassDisplayState {
+  switch (credential.state) {
+    case "revoked":
+      return "REVOKED";
+    case "replaced":
+      return "REPLACED";
+    case "suspended_review":
+      return "UNDER REVIEW";
+    case "issued":
+    case "active": {
+      const hasLiveBand = credential.carriers.some((c) => c.kind === "nfc" && (c.state === "bound" || c.state === "active"));
+      return hasLiveBand ? "READY" : "NOT YET BOUND";
+    }
+  }
+}
+
+/** Extracts the short wristband display hint ("band ••1234" -> "••1234") from an active/bound NFC carrier. */
+export function bandHintFromCredential(credential: Pick<MyCredential, "carriers">): string | null {
+  const band = credential.carriers.find((c) => c.kind === "nfc" && (c.state === "bound" || c.state === "active"));
+  return band ? band.identifier_hint.replace(/^band\s+/i, "") : null;
+}
+
+/** True when no live NFC band is bound and a previous band was marked lost. */
+export function hasLostBand(credential: Pick<MyCredential, "carriers">): boolean {
+  if (bandHintFromCredential(credential) !== null) return false;
+  return credential.carriers.some((c) => c.kind === "nfc" && c.state === "lost");
+}
+
+/**
+ * Selects the active rotating QR code for `nowMs + serverOffsetMs`, plus countdown progress and
+ * whether the app should prefetch a fresh 15-minute batch (fewer than 5 minutes / 10 codes left).
+ */
+export function selectActiveCode(batch: PortalCodeBatch | null, nowMs: number, serverOffsetMs = 0): ActiveCodeSnapshot {
+  if (!batch || batch.codes.length === 0) {
+    return { code: null, remainingMs: 0, totalMs: 0, progress: 0, codesRemaining: 0, shouldPrefetch: true };
+  }
+
+  const serverNow = nowMs + serverOffsetMs;
+  let activeIndex = -1;
+  for (let i = 0; i < batch.codes.length; i++) {
+    const item = batch.codes[i]!;
+    const start = Date.parse(item.not_before);
+    const end = Date.parse(item.expires_at);
+    if (start <= serverNow && serverNow < end) {
+      activeIndex = i;
+      break;
+    }
+  }
+
+  if (activeIndex < 0) {
+    return { code: null, remainingMs: 0, totalMs: 0, progress: 0, codesRemaining: 0, shouldPrefetch: true };
+  }
+
+  const code = batch.codes[activeIndex]!;
+  const start = Date.parse(code.not_before);
+  const end = Date.parse(code.expires_at);
+  const totalMs = Math.max(1, end - start);
+  const remainingMs = Math.max(0, end - serverNow);
+  const codesRemaining = batch.codes.length - activeIndex;
+  const lastExpiresAt = Date.parse(batch.codes[batch.codes.length - 1]!.expires_at);
+  const shouldPrefetch = lastExpiresAt - serverNow < 5 * 60_000;
+
+  return {
+    code,
+    remainingMs,
+    totalMs,
+    progress: Math.min(1, Math.max(0, remainingMs / totalMs)),
+    codesRemaining,
+    shouldPrefetch,
+  };
+}
