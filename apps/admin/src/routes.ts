@@ -361,7 +361,10 @@ export function mayOpen(pathname: string, can: (capability: Capability) => boole
  */
 export function navItemActive(item: { to: string; end?: boolean }, pathname: string): boolean {
   const to = item.to.split("?")[0] ?? item.to;
-  if (/^\/events\/[^/]+\/attendees$/.test(to)) return false;
+  // An event's attendee table is what People › Attendees opens, so it lights People, not Events.
+  const isAttendees = to === "/attendees" || /^\/events\/[^/]+\/attendees$/.test(to);
+  if (/^\/events\/[^/]+\/attendees\/?$/.test(pathname)) return isAttendees;
+  if (isAttendees && to !== "/attendees") return false;
   if (to === "/events" && (pathname === "/events/new" || pathname.startsWith("/events/new/"))) return false;
   if (item.end || to === "/") return pathname === to;
   return pathname === to || pathname.startsWith(`${to}/`);

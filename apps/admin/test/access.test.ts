@@ -118,7 +118,7 @@ describe("navigation", () => {
       "/events/new/venue": "New event",
       "/events/e1": "All events",
       "/events/e1/overview": "All events",
-      "/events/e1/attendees": "All events",
+      "/events/e1/attendees": "Attendees",
       "/events/e1/summary": "All events",
       "/attendees": "Attendees",
       "/desk": "Wristband desk",
