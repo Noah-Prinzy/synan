@@ -25,6 +25,7 @@ import type {
 import type {
   AttendeeTier,
   CarrierState,
+  CheckpointDirection,
   CredentialState,
   EventState,
   RegistrationState,
@@ -105,6 +106,18 @@ export interface PublishLayoutBody {
   rooms: Omit<Room, "venue_id">[];
 }
 
+/** POST /checkpoints — add a perimeter entrance or room door gate to a venue (contracts `CreateCheckpoint`). */
+export interface CreateCheckpointBody {
+  venue_id: string;
+  zone_id: string;
+  room_id: string | null;
+  direction: CheckpointDirection;
+  perimeter: boolean;
+  hardware_id: string | null;
+  label: string;
+  position?: Checkpoint["position"];
+}
+
 /** The pass template's fields (contracts leaves the shape to the designer). */
 export interface PassTemplate {
   /** Large line on the pass, under the event title. */
@@ -183,7 +196,7 @@ export interface EventPatch {
   wizard_step?: WizardStep;
 }
 
-export type ReadinessKey = "basics" | "venue" | "rooms" | "capacity" | "rules" | "pass" | "email" | "staff";
+export type ReadinessKey = "basics" | "venue" | "rooms" | "capacity" | "rules" | "pass" | "email" | "staff" | "doors" | "gate" | "sessions";
 
 /** One line of the readiness checklist (D5 review, D6.1). NOT IN CONTRACTS. */
 export interface ReadinessItem {
@@ -335,6 +348,7 @@ export interface ConfigureApi {
   venue(id: string): Promise<VenueDetail>;
   createVenue(body: CreateVenueBody): Promise<Venue>;
   publishLayout(id: string, body: PublishLayoutBody): Promise<VenueDetail>;
+  createCheckpoint(body: CreateCheckpointBody): Promise<Checkpoint>;
 
   eventRows(): Promise<EventRow[]>;
   event(id: string): Promise<EventRecord>;
@@ -1224,6 +1238,45 @@ export function createConfigureMock(options: ConfigureOptions): ConfigureApi {
       detail.layout_version += 1;
       detail.layout_published_at = now();
       return api.venue(id);
+    },
+
+    async createCheckpoint(body) {
+      await wait();
+      const detail = needVenue(body.venue_id);
+      const fields: Record<string, string> = {};
+      const label = body.label.trim();
+      if (!label) fields.label = "Give the gate a name.";
+      else if (label.length > 200) fields.label = "Keep the name under 200 characters.";
+      const zone = detail.zones.find((z) => z.id === body.zone_id);
+      if (!zone) fields.zone_id = "Choose a published zone in this venue.";
+      if (body.room_id) {
+        const room = detail.rooms.find((r) => r.id === body.room_id);
+        if (!room) fields.room_id = "Choose a published room in this venue.";
+        else if (room.zone_id !== body.zone_id) fields.zone_id = "A room door must sit in the room's zone.";
+      }
+      const hardwareId = body.hardware_id?.trim() || null;
+      if (hardwareId && hardwareId.length > 200) fields.hardware_id = "Keep the hardware ID under 200 characters.";
+      if (Object.keys(fields).length) throw new MockApiError("VALIDATION_FAILED", fields);
+      if (hardwareId) {
+        for (const v of venues.values()) {
+          if (v.detail.checkpoints.some((c) => c.hardware_id === hardwareId)) {
+            throw new MockApiError("CONFLICT", { hardware_id: "This hardware ID is already paired with another gate." });
+          }
+        }
+      }
+      const checkpoint: Checkpoint = {
+        id: idFor(`checkpoint:${body.venue_id}:${label}:${clock.now()}`),
+        venue_id: body.venue_id,
+        zone_id: body.zone_id,
+        room_id: body.room_id,
+        direction: body.direction,
+        perimeter: body.perimeter,
+        hardware_id: hardwareId,
+        label,
+        ...(body.position !== undefined ? { position: body.position } : {}),
+      };
+      detail.checkpoints.push(checkpoint);
+      return clone(checkpoint);
     },
 
     async eventRows() {

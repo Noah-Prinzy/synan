@@ -223,4 +223,32 @@ describe("deployment readiness", () => {
       await h.close();
     }
   });
+
+  it("event readiness marks outbound email connected when Brevo or webhook transport is configured", async () => {
+    const h = await startHarness();
+    try {
+      const token = (await h.login(h.seed.emails.organiser)).access_token;
+      const before = await h.call<{ items: { key: string; met: boolean; detail: string }[] }>("GET", `/events/${h.seed.eventId}/readiness`, { token });
+      expect(before.status).toBe(200);
+      expect(before.body.items.find((i) => i.key === "email")).toMatchObject({ met: false });
+
+      const prevTransport = h.app.ctx.config.mailTransport;
+      const prevFrom = h.app.ctx.config.mailFromEmail;
+      try {
+        h.app.ctx.config.mailTransport = "webhook";
+        h.app.ctx.config.mailFromEmail = "ops@synan.example";
+        const after = await h.call<{ items: { key: string; met: boolean; detail: string }[] }>("GET", `/events/${h.seed.eventId}/readiness`, { token });
+        expect(after.status).toBe(200);
+        expect(after.body.items.find((i) => i.key === "email")).toMatchObject({
+          met: true,
+          detail: "Outbound email connected via HTTPS relay (ops@synan.example).",
+        });
+      } finally {
+        h.app.ctx.config.mailTransport = prevTransport;
+        h.app.ctx.config.mailFromEmail = prevFrom;
+      }
+    } finally {
+      await h.close();
+    }
+  });
 });

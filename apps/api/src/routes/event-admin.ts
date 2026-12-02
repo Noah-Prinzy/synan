@@ -100,6 +100,17 @@ export async function readinessOf(app: AppContext, e: EventRow): Promise<Readine
   const tiers = ATTENDEE_TIER_VALUES.filter((t) => rules.some((r) => r.subject_kind === "tier" && r.subject === t && r.effect === "permit"));
   const doorless = rooms.filter((r) => !checkpoints.some((c) => c.room_id === r.id));
   const outside = e.starts_at && e.ends_at ? sessions.filter((s) => s.starts_at < e.starts_at! || s.ends_at > e.ends_at!) : [];
+  const emailConnected = app.config.mailTransport === "brevo" || app.config.mailTransport === "webhook";
+  const emailDetail =
+    app.config.mailTransport === "brevo"
+      ? app.config.mailFromEmail
+        ? `Outbound email connected via Brevo (${app.config.mailFromEmail}).`
+        : "Outbound email connected via Brevo."
+      : app.config.mailTransport === "webhook"
+        ? app.config.mailFromEmail
+          ? `Outbound email connected via HTTPS relay (${app.config.mailFromEmail}).`
+          : "Outbound email connected via HTTPS relay."
+        : "No email provider is connected to this server yet, so passes are not sent from a verified domain.";
   return [
     { key: "basics", label: "Name and dates", met: basics, blocking: true, step: "basics",
       detail: basics ? "Named, with start and end dates." : "Add the event's name and its start and end dates." },
@@ -114,8 +125,8 @@ export async function readinessOf(app: AppContext, e: EventRow): Promise<Readine
       detail: tiers.length === 0 ? "No tier can enter any room yet. Attendees would be refused at every door." : `${tiers.length} of 4 tiers can enter at least one room.` },
     { key: "pass", label: "Pass template", met: e.pass_template_jsonb !== null, blocking: true, step: "pass",
       detail: e.pass_template_jsonb ? "Set." : "Set up the pass attendees will carry." },
-    { key: "email", label: "Sending domain verified", met: false, blocking: false, step: null,
-      detail: "No email provider is connected to this server yet, so passes are not sent from a verified domain." },
+    { key: "email", label: "Outbound email connected", met: emailConnected, blocking: false, step: null,
+      detail: emailDetail },
     { key: "staff", label: "Gate staff assigned", met: shifts.length > 0, blocking: false, step: null,
       detail: shifts.length > 0 ? `${n(shifts.length, "shift")} assigned.` : "Assign staff to gates before doors open." },
     { key: "doors", label: "A door gate on every room", met: rooms.length > 0 && doorless.length === 0, blocking: false, step: null,

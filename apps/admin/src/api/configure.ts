@@ -205,6 +205,31 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
       }
     },
 
+    /** POST /checkpoints (admin only, audited). Bare 409 conflict on hardware_id maps onto the field. */
+    async createCheckpoint(body) {
+      try {
+        const created = await client.call("createCheckpoint", {
+          body: {
+            venue_id: body.venue_id,
+            zone_id: body.zone_id,
+            room_id: body.room_id,
+            direction: body.direction,
+            perimeter: body.perimeter,
+            hardware_id: body.hardware_id?.trim() || null,
+            label: body.label.trim(),
+            ...(body.position !== undefined ? { position: body.position } : {}),
+          },
+        });
+        cache.checkpoints.clear();
+        return created;
+      } catch (error) {
+        if (error instanceof ApiFailure && error.kind === "http" && error.code === "CONFLICT" && error.issues.length === 0) {
+          throw error.recode("CONFLICT", [{ path: "hardware_id", message: error.detail || "This hardware ID is already paired with another gate." }]);
+        }
+        throw error;
+      }
+    },
+
     async eventRows() {
       const { items } = await allPages((cursor) => client.call("listEventsAdmin", { query: { limit: 500, cursor } }));
       return items.map(toEventRow);

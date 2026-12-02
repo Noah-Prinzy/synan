@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Pencil } from "lucide-react";
+import { DoorOpen, Pencil } from "lucide-react";
 import { Button, cn } from "@synan/ui/components";
 import type { VenueDetail } from "@synan/mock/command";
 import {
@@ -35,6 +35,7 @@ import {
 import { configure } from "../../live/backend";
 import { LayoutCanvas, describeRect, type CanvasCommands } from "./canvas";
 import { ConfirmDialog, PublishDialog } from "./dialogs";
+import { GatesPanel } from "./gates-panel";
 import { Inspector, type InspectorCommands } from "./inspector";
 import {
   changeMarks,
@@ -114,6 +115,7 @@ export default function VenueEditor() {
   }
 
   const created = (location.state as { created?: string } | null)?.created ?? null;
+  const openGates = location.hash === "#gates";
   return (
     <Editor
       key={`${venue.data.venue.id}:${venue.data.layout_version}`}
@@ -122,6 +124,7 @@ export default function VenueEditor() {
       canDraw={canDraw}
       onEditing={setEditing}
       created={created}
+      openGates={openGates}
       onReload={() => venue.reload()}
     />
   );
@@ -137,6 +140,7 @@ function Editor({
   canDraw,
   onEditing,
   created,
+  openGates,
   onReload,
 }: {
   initial: VenueDetail;
@@ -144,9 +148,11 @@ function Editor({
   canDraw: boolean;
   onEditing: (on: boolean) => void;
   created: string | null;
+  openGates: boolean;
   onReload: () => void;
 }) {
   const [detail, setDetail] = useState(initial);
+  const [gatesOpenTrigger, setGatesOpenTrigger] = useState(openGates ? 1 : 0);
   const [published, setPublished] = useState<Layout>(() => layoutOf(initial));
   const [draft, setDraft] = useState<Layout>(published);
   const [rawSelection, setSelection] = useState<Selection>(null);
@@ -504,7 +510,7 @@ function Editor({
   }
 
   return (
-    <div className="flex min-h-full flex-col lg:h-full lg:min-h-[40rem]">
+    <div className="flex min-h-full flex-col">
       <PageHeader
         code="D3"
         back={backLink}
@@ -542,6 +548,15 @@ function Editor({
             <Button
               size="compact"
               variant="secondary"
+              onClick={() => setGatesOpenTrigger((n) => n + 1)}
+            >
+              <DoorOpen size={14} strokeWidth={1.5} aria-hidden="true" />
+              Gates
+              <span className="font-mono text-11 text-muted-foreground tabular-nums">{detail.checkpoints.length}</span>
+            </Button>
+            <Button
+              size="compact"
+              variant="secondary"
               aria-pressed={editing}
               disabled={!canDraw}
               title={canDraw ? undefined : "Drawing needs a wider screen"}
@@ -563,7 +578,7 @@ function Editor({
 
       {notices.length > 0 ? <div className="flex flex-col gap-2 px-4 py-3 sm:px-6">{notices}</div> : null}
 
-      <div className="grid flex-1 grid-cols-1 md:grid-cols-2 lg:min-h-0 lg:grid-cols-[13.75rem_minmax(0,1fr)_17.5rem] xl:grid-cols-[15rem_minmax(0,1fr)_18.75rem]">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:h-[min(38rem,calc(100dvh-13rem))] lg:min-h-[28rem] lg:grid-cols-[13.75rem_minmax(0,1fr)_17.5rem] xl:grid-cols-[15rem_minmax(0,1fr)_18.75rem]">
         <section aria-label="Zones and rooms" className="order-2 max-h-[28rem] min-h-0 lg:order-1 lg:max-h-none">
           <ZoneList layout={draft} selection={selection} editing={editing} invalid={invalid} marks={marks} commands={zoneCommands} />
         </section>
@@ -631,6 +646,16 @@ function Editor({
           <Inspector layout={draft} detail={detail} selection={selection} editing={editing} errors={selectedErrors} commands={inspectorCommands} />
         </section>
       </div>
+
+      <GatesPanel
+        detail={detail}
+        dirty={dirty}
+        openTrigger={gatesOpenTrigger}
+        onCreated={(checkpoint) => {
+          setDetail((current) => ({ ...current, checkpoints: [...current.checkpoints, checkpoint] }));
+          say(`${checkpoint.label} added.`);
+        }}
+      />
 
       <PublishDialog
         open={publishOpen}

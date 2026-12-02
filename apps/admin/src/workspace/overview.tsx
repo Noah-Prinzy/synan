@@ -49,6 +49,7 @@ const FIX_TAB: Partial<Record<ReadinessKey, { to: WorkspaceTab; label: string }>
   capacity: { to: "settings", label: "Settings" },
   rules: { to: "rooms", label: "Rooms & rules" },
   staff: { to: "staff", label: "Staff" },
+  sessions: { to: "schedule", label: "Schedule" },
 };
 
 const QUICK_LINKS = [
@@ -119,7 +120,7 @@ export default function WorkspaceOverview() {
           ) : readiness.status === "error" ? (
             <ErrorState title="Could not check readiness" error={readiness.error} onRetry={() => readiness.reload()} className="m-0 sm:m-0" />
           ) : event.state !== "draft" ? (
-            <PublishedReadiness items={readiness.data} eventId={event.id} />
+            <PublishedReadiness items={readiness.data} eventId={event.id} venueId={event.venue_id} />
           ) : (
             <ReadinessChecklist
               items={readiness.data}
@@ -316,7 +317,7 @@ export default function WorkspaceOverview() {
  * A published event's readiness. When every check passes there is nothing to read, so it is one
  * line with the checks a click away; otherwise the checklist, with where to fix each unmet item.
  */
-function PublishedReadiness({ items, eventId }: { items: ReadinessItem[]; eventId: string }) {
+function PublishedReadiness({ items, eventId, venueId }: { items: ReadinessItem[]; eventId: string; venueId: string | null }) {
   const [open, setOpen] = useState(false);
   const state = readinessSummary(items, true);
   const allClear = state.ready && state.suggestions === 0;
@@ -347,7 +348,7 @@ function PublishedReadiness({ items, eventId }: { items: ReadinessItem[]; eventI
   return (
     <div className="flex flex-col gap-3">
       <ReadinessChecklist items={items} title="Readiness" published />
-      <PublishedFixes items={items} eventId={eventId} />
+      <PublishedFixes items={items} eventId={eventId} venueId={venueId} />
       {allClear ? (
         <button type="button" className={cn(ROW_ACTION, "-mt-1 self-start")} aria-expanded onClick={() => setOpen(false)}>
           Hide the checks
@@ -357,13 +358,31 @@ function PublishedReadiness({ items, eventId }: { items: ReadinessItem[]; eventI
   );
 }
 
-function PublishedFixes({ items, eventId }: { items: ReadinessItem[]; eventId: string }) {
+function PublishedFixes({ items, eventId, venueId }: { items: ReadinessItem[]; eventId: string; venueId: string | null }) {
   const can = useCan();
   const unmet = items.filter((item) => !item.met);
   if (unmet.length === 0) return null;
   return (
     <ul className="flex flex-col gap-1 text-12 leading-relaxed text-muted-foreground">
       {unmet.map((item) => {
+        if ((item.key === "gate" || item.key === "doors") && venueId) {
+          return (
+            <li key={item.key}>
+              {item.label}:{" "}
+              {can("venues.edit") ? (
+                <>
+                  add gates in{" "}
+                  <Link to={`/venues/${venueId}#gates`} className={linkClass}>
+                    the venue editor
+                  </Link>
+                  .
+                </>
+              ) : (
+                "an admin adds gates in the venue editor."
+              )}
+            </li>
+          );
+        }
         const tab = FIX_TAB[item.key];
         // A fix in a tab the role cannot open is someone else's job: say whose, without a dead link.
         const fix = tab && can(WORKSPACE_TAB_NEED[tab.to]) ? tab : undefined;
@@ -386,7 +405,7 @@ function PublishedFixes({ items, eventId }: { items: ReadinessItem[]; eventId: s
                 .
               </>
             ) : item.key === "email" ? (
-              "verify the sending domain in the organisation's settings."
+              "connect an outbound email provider on the API server."
             ) : (
               "this is set before publishing and cannot be changed on a published event yet."
             )}

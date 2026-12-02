@@ -45,6 +45,7 @@ export {
   type RevokeBody,
   type ChangeTierBody,
   type CreateAssignmentBody,
+  type CreateCheckpointBody,
   type CreateVenueBody,
   type CredentialOverview,
   type EventPatch,

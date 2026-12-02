@@ -299,6 +299,7 @@ function VenueFacts({ layout, detail, editing }: { layout: Layout; detail: Venue
           ["Floors", layout.floors.map((f) => f.name).join(", ") || "—"],
           ["Zones", <span className="font-mono tabular-nums">{layout.zones.length}</span>],
           ["Rooms", <span className="font-mono tabular-nums">{layout.rooms.length}</span>],
+          ["Gates", <span className="font-mono tabular-nums">{detail.checkpoints.length}</span>],
           ["Capacity", <span className="font-mono tabular-nums">{capacity > 0 ? formatNumber(capacity) : "—"}</span>],
           [
             "New rooms start at",

@@ -5,9 +5,10 @@
  * The first Continue creates the draft.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import type { EventPatch, EventRecord } from "@synan/mock/command";
 import { Checkbox, Field, TextArea, TextInput } from "@synan/ui/components";
-import { DateTimeInput, Notice, TimeZoneSelect, errorCopy, fieldErrors, formatDate, formatDateRange, formatTime, fromLocalInput, linkClass, slugify, toLocalInput, zoneLabel } from "../../kit";
+import { DateTimeInput, Notice, TimeZoneSelect, errorCode, errorCopy, fieldErrors, formatDate, formatDateRange, formatTime, fromLocalInput, linkClass, slugify, toLocalInput, zoneLabel } from "../../kit";
 import { configure } from "../../live/backend";
 import { AsideBlock, StepLayout, StepSection, WizardFooter, focusFirstInvalid, type BasicsForm, type StepContext } from "./shared";
 
@@ -65,6 +66,7 @@ export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepC
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(false);
 
   const update = (patch: Partial<BasicsForm>, clear: string[] = []) => {
     setForm("basics", { ...form, ...patch });
@@ -74,15 +76,20 @@ export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepC
   const latest = useRef(form);
   latest.current = form;
 
-  // A new event starts in the organisation's time zone, unless one was already chosen.
+  // A new event needs the organisation to exist first, and starts in its time zone unless one was already chosen.
   useEffect(() => {
-    if (record || form.timezoneSet) return;
+    if (record) return;
     let cancelled = false;
     configure.setupStatus().then(
       (status) => {
-        const zone = status.organization?.timezone;
+        if (cancelled) return;
+        if (!status.organization) {
+          setNeedsSetup(true);
+          return;
+        }
+        const zone = status.organization.timezone;
         const current = latest.current;
-        if (cancelled || !zone || current.timezoneSet) return;
+        if (!zone || current.timezoneSet) return;
         const move = (iso: string | null) => (iso ? fromLocalInput(toLocalInput(iso, current.timezone), zone) : null);
         setForm("basics", { ...current, timezone: zone, timezoneSet: true, starts_at: move(current.starts_at), ends_at: move(current.ends_at) });
       },
@@ -127,6 +134,10 @@ export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepC
         setErrors(fields);
         setFailure("Check the marked fields");
         focusFirstInvalid();
+      } else if (!record && errorCode(error) === "CONFLICT") {
+        setNeedsSetup(true);
+        setProblem("Complete first-run setup first: create your organisation before creating an event.");
+        setFailure(undefined);
       } else {
         const copy = errorCopy(error);
         setProblem(`${copy.title}. ${copy.message}`);
@@ -185,6 +196,17 @@ export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepC
       }
     >
       <form noValidate aria-label="Basics" onSubmit={(event: FormEvent) => event.preventDefault()} className="flex flex-col gap-8">
+        {needsSetup ? (
+          <Notice tone="warning">
+            <span>
+              Complete first-run setup before creating an event: create your organisation and first venue in{" "}
+              <Link to="/setup" className={linkClass}>
+                Setup
+              </Link>
+              .
+            </span>
+          </Notice>
+        ) : null}
         <StepSection id="basics-what" title="The event">
           <Field label="Name" id="event-title" error={errors.title} hint="As attendees will see it, e.g. Founders Forum 2027.">
             <TextInput

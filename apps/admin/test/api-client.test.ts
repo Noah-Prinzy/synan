@@ -464,4 +464,74 @@ describe("the operator's session", () => {
       backend.close();
     }
   });
+
+  it("createCheckpoint sends POST /checkpoints and maps bare hardware_id conflicts onto the field", async () => {
+    const VENUE_ID = "11111111-1111-4111-8111-111111111111";
+    const ZONE_ID = "22222222-2222-4222-8222-222222222222";
+    const CP_ID = "33333333-3333-4333-8333-333333333333";
+    const sent: unknown[] = [];
+    let attempt = 0;
+
+    const storage = memoryStorage();
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input)).pathname.replace(/^\/api\/v1/, "");
+      if (p === "/time") return json({ server_time: iso(NOW), epoch_ms: NOW, qr_leeway_s: 5, undo_window_s: 60 });
+      if (p === "/auth/login") {
+        const now = Date.now();
+        return json(
+          TokenPair.parse({
+            token_type: "Bearer",
+            access_token: "access-checkpoint-test",
+            access_expires_at: iso(now + 10 * 60_000),
+            refresh_token: "refresh-checkpoint-0001",
+            refresh_expires_at: iso(now + 12 * 3600_000),
+            principal: { sub: "u-admin", kind: "operator", role: "admin", email: "admin@example.com", mfa: false, mfa_enrolled: true },
+          }),
+        );
+      }
+      if (p === "/checkpoints" && init?.method === "POST") {
+        attempt++;
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        sent.push(body);
+        if (attempt === 1) {
+          return json({ id: CP_ID, ...body }, 201);
+        }
+        return json({ error: { code: "CONFLICT", message: "hardware_id is already paired with another checkpoint" } }, 409);
+      }
+      return apiError("NOT_FOUND", 404);
+    }) as typeof fetch;
+
+    const backend = createRealBackend("http://api.test", { storage, fetch: fetchImpl });
+    try {
+      await backend.auth.signIn("admin@example.com", "secret-password");
+      const created = await backend.configure.createCheckpoint({
+        venue_id: VENUE_ID,
+        zone_id: ZONE_ID,
+        room_id: null,
+        direction: "in",
+        perimeter: true,
+        hardware_id: "  ",
+        label: "  Main Entrance  ",
+      });
+      expect(created.id).toBe(CP_ID);
+      expect(sent[0]).toMatchObject({ label: "Main Entrance", hardware_id: null, perimeter: true, direction: "in" });
+
+      await expect(
+        backend.configure.createCheckpoint({
+          venue_id: VENUE_ID,
+          zone_id: ZONE_ID,
+          room_id: null,
+          direction: "in",
+          perimeter: true,
+          hardware_id: "READER-01",
+          label: "Side Gate",
+        }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        fields: { hardware_id: "hardware_id is already paired with another checkpoint" },
+      });
+    } finally {
+      backend.close();
+    }
+  });
 });
