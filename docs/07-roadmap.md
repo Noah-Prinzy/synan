@@ -7,6 +7,15 @@ something is built, update §1 here; do not write a separate report.
 
 ## 1. Where we are
 
+**2026-12-02: Eden's fork taken in, at commit `89bf8fe`.** Twelve pull requests from
+`edengilbertus/synan` were added on top of the main line: audit fixes (P0/P1), operator MFA
+recovery codes, per-registration answers, a VIP approval queue, `packages/scanner-core`, two Expo
+phone apps (Gate Scanner and Attendee Pass), cloud deployment (Google Cloud e2-micro, Vercel, Brevo
+mail, a Google Apps Script relay, backups, health probes), and an admin Gates panel. Verified:
+install and typecheck pass on every package. **Not verified:** the test suites, the end-to-end
+journeys, the phone apps on a device, any deployment, and the independent review of the sign-in
+and secrets changes. The tables below predate this and do not yet include it. — Axel
+
 Last updated: 2026-11-24, at commit `f4dbeba` plus uncommitted work in the tree (the Command
 Center map, the alert notice, the rail and phone menu, and two new colour tokens).
 

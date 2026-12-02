@@ -67,7 +67,7 @@ questions) and `docs/07-roadmap.md` (§1 where we are, §2 the way forward).
 
 ## Where we are and what is next
 
-Last updated: 2026-11-25, afternoon.
+Last updated: 2026-12-02.
 
 **Branches on GitHub**
 
@@ -75,6 +75,24 @@ Last updated: 2026-11-25, afternoon.
 | --- | --- |
 | `build/synan-foundations` | The main line. Everything is here, including the confirmed design. Start from this branch. |
 | `main` | The default branch, far behind. Nothing is pushed to it without the owner saying so. |
+
+**Eden's fork, taken in on 2026-12-02 (owner's decision)**
+
+A friend of the owner, Eden, forked the repository as `edengilbertus/synan` and added 12 pull
+requests on top of the main line. The owner chose to take all of it: the main line was moved forward
+to the fork's `main` (no work was lost; the fork already held every commit). It adds fixes from an
+audit, operator MFA recovery codes, per-registration answers, a VIP approval queue, a shared
+`packages/scanner-core`, two Expo phone apps (`apps/scanner-mobile`, `apps/attendee-mobile`),
+deployment for a Google Cloud e2-micro server, Vercel, Brevo and a Google Apps Script mail relay,
+database backups, and an admin Gates panel. Pushes go to both repositories: `origin`
+(`Noah-Prinzy/synan`, branch `build/synan-foundations`) and `eden` (`edengilbertus/synan`, `main`).
+
+- This goes past the rule "no new product feature before 5.2": the owner accepted it. The rule
+  still holds for anything further.
+- Checked on taking it in: install and typecheck pass on every package, including the two phone
+  apps; no real secrets are committed. Not yet checked: the test suites, the end-to-end journeys,
+  and a second look at the sign-in and secrets changes (MFA recovery codes,
+  `packages/db/src/secrets.ts`), which the rules above require. Do these next. — Axel
 
 **Roadmap step 5.1, "every change is checked automatically": done**
 
