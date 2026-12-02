@@ -34,8 +34,11 @@ export function EventPicture({ event, big = false, children }: { event: EventSum
     );
   }
   const { day, month } = dateParts(event.startsAt, event.timezone);
+  // The cover's tone is translucent (bg-surface-2), so it sits on the ground colour: without it
+  // the living background walked across the cover and behind its date (contrast pass, 2026-12-02).
   return (
-    <div className="relative size-full overflow-hidden bg-surface-2">
+    <div className="relative size-full overflow-hidden bg-background">
+      <div aria-hidden="true" className="absolute inset-0 bg-surface-2" />
       <div
         aria-hidden="true"
         className="absolute -inset-[20%] bg-[radial-gradient(42%_52%_at_24%_28%,color-mix(in_srgb,var(--brand)_24%,transparent),transparent_70%),radial-gradient(40%_40%_at_82%_88%,color-mix(in_srgb,var(--brand)_10%,transparent),transparent_70%)]"

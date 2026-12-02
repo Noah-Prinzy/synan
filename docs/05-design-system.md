@@ -159,7 +159,7 @@ Further tokens, each with a dark and a light value:
 | `--destructive-on-tint` | `#FF7073` | `#911B21` | A stop word on its own faint tint: a full room, the critical alert cell |
 | `--qr-field`, `--qr-ink` | `#FFFFFF`, `#0A0A0A` | the same | The pass QR, black on white in both themes |
 | `--scrim` | black at 60% | ink at 32% | Behind dialogs and sheets |
-| `--surface` | white at 4.5% | `#FFFFFF` with soft depth | A panel or card |
+| `--surface` | white at 4.5% (Attendee Portal: the same tone made opaque, `#151515`) | `#FFFFFF` with soft depth | A panel or card. Opaque on the attendee side so the living background never shows through a panel |
 | `--surface-2`, `--surface-3` | white at 8%, 12% | ink at 5%, 8% | A tonal block (buttons, chips, segmented choices, the avatar), and the same under the pointer |
 | `--solid` | `#161616` | `#FFFFFF` | Opaque: menus, dialogs, sheets, the solid top bar |
 | `--depth`, `--depth-pop` | none; a deep shadow | soft shadows | The depth under a light panel; under a menu or dialog |
@@ -171,6 +171,12 @@ Further tokens, each with a dark and a light value:
 | `--hatch-step` | 3px | 3px | Pitch of the hatching on a room's stop cap |
 | `--sheen`, `--scrollbar`, `--check-tick` | | | A faint highlight, scrollbar colour, and the checkbox tick drawn in the ground colour |
 | `--tap-highlight` | accent at 12% | accent at 12% | The press flash on touch screens |
+
+**Attendee Portal muted text (contrast pass, 2026-12-02).** The Attendee Portal sets its muted
+words darker in light and lighter in dark, in `apps/attendee/src/index.css`, so they reach 7:1 on
+the ground and on every tonal step, over the living background: dark `#B3B3B3` (9.4:1 on the ground,
+8.0:1 on a chip), light `#48443E` (8.9:1 on the ground, 8.0:1 on a chip). The Admin Command and the
+Gate Scanner keep the values in the table above. — Axel
 
 Rules carried over unchanged: signal colour never as a large fill on the attendee side; every state also
 carries a glyph and a label; a room past `warn_at_pct` fills warn, past `block_at_pct` fills stop with a

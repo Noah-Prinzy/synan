@@ -19,7 +19,26 @@
 @import "@fontsource-variable/instrument-sans";
 @import "@fontsource-variable/geist-mono";
 
-/* The palette lives in packages/ui/src/styles/theme.css. Nothing here declares a colour. */
+/* The palette lives in packages/ui/src/styles/theme.css. The one exception is the block below. */
+
+/*
+ * Attendee Portal only (2026-12-02, contrast pass): the living background moves behind the page,
+ * so a translucent panel let it show through between the words (the scene is calmed only behind
+ * each run of text, never across a whole panel). The panel tone is the same step, made opaque:
+ * white at 4.5 % over the dark ground is #151515. And the muted words reach 7:1 on the ground
+ * and on every tonal step (they were 6.3:1 on the light ground and 6.5:1 on a dark chip):
+ *   dark  #b3b3b3: 9.4 on the ground, 8.7 on a panel, 8.0 on a chip, 7.1 on a pressed chip
+ *   light #48443e: 8.9 on the ground, 9.7 on a panel, 8.0 on a chip, 7.5 on a pressed chip
+ * Scoped here so the Admin Command and the Gate Scanner, which share theme.css, do not change.
+ */
+:root,
+.dark {
+  --surface: #151515;
+  --muted-foreground: #b3b3b3;
+}
+:root[data-theme="light"] {
+  --muted-foreground: #48443e;
+}
 
 /* A phone on its side: little height, so the pass leads with the code. */
 @custom-variant short-landscape (@media (orientation: landscape) and (max-height: 520px));
