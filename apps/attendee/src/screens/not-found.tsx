@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Mark, pageTitle } from "@synan/ui/brand";
+import { pageTitle } from "@synan/ui/brand";
 import { buttonClass } from "@synan/ui/components";
 import { PageHeader, PageShell } from "../components/page";
 
+/** One sentence, two ways out: the events, or your pass. */
 export default function NotFound() {
   useEffect(() => {
     document.title = pageTitle("Not found");
@@ -11,17 +12,19 @@ export default function NotFound() {
 
   return (
     <PageShell>
-      <div className="flex justify-center pt-12 md:pt-20">
-        <Mark size={56} title="" />
-      </div>
       <PageHeader
         label={<span className="font-mono">404</span>}
         title="This page doesn't exist."
         more="The link may be old, or mistyped."
         aside={
-          <Link to="/" className={buttonClass("secondary", "md")}>
-            Back to events
-          </Link>
+          <>
+            <Link to="/" className={buttonClass("primary", "md", "min-h-12")}>
+              See events
+            </Link>
+            <Link to="/pass" className={buttonClass("secondary", "md", "min-h-12")}>
+              My pass
+            </Link>
+          </>
         }
       />
     </PageShell>

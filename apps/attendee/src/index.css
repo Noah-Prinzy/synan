@@ -22,10 +22,10 @@
 /* The palette lives in packages/ui/src/styles/theme.css. The one exception is the block below. */
 
 /*
- * Attendee Portal only (2026-12-02, contrast pass): the living background moves behind the page,
- * so a translucent panel let it show through between the words (the scene is calmed only behind
- * each run of text, never across a whole panel). The panel tone is the same step, made opaque:
- * white at 4.5 % over the dark ground is #151515. And the muted words reach 7:1 on the ground
+ * Attendee Portal only (2026-12-02, contrast pass). Panels are opaque: the tone is the same step
+ * as before, white at 4.5 % over the dark ground, which is #151515. (It was made opaque while the
+ * living background still ran behind the page; the portal now has a plain ground, and opaque
+ * panels keep every measured ratio below exact.) And the muted words reach 7:1 on the ground
  * and on every tonal step (they were 6.3:1 on the light ground and 6.5:1 on a dark chip):
  *   dark  #b3b3b3: 9.4 on the ground, 8.7 on a panel, 8.0 on a chip, 7.1 on a pressed chip
  *   light #48443e: 8.9 on the ground, 9.7 on a panel, 8.0 on a chip, 7.5 on a pressed chip
@@ -43,8 +43,43 @@
 /* A phone on its side: little height, so the pass leads with the code. */
 @custom-variant short-landscape (@media (orientation: landscape) and (max-height: 520px));
 
-/* The ground is on <html> (packages/ui/src/styles/theme.css); the living background sits just
-   above it, behind the page (components/ambient.tsx). */
+/* The ground is on <html> (packages/ui/src/styles/theme.css). The portal has no background
+   picture or animation: the owner chose a plain ground on 2026-12-02 (docs/05 §5). */
+
+/* The phone's bottom bar publishes its height, so a sticky action sits just above it
+   (components/tab-bar.tsx, page.tsx StickyAction). Zero from md up and while typing. */
+:root {
+  --tabbar-h: 0px;
+}
+@media (max-width: 47.99rem) {
+  :root[data-tabbar] {
+    --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+/*
+ * Motion (2026-12-02 redesign, docs/05 §5): a page's parts rise once as it opens, 250 ms,
+ * ease-out, 60 ms apart (style="--i: n"); transform and opacity only. Rows in a list never get
+ * their own entrance, so nothing moves while you scroll. Reduced motion: nothing moves at all.
+ * Press is 100 ms (active:scale-[0.97] on the bar and rows), hover 150 ms.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@layer utilities {
+  .rise {
+    animation: rise 250ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+}
 
 /* A showcase card's picture becomes the event page's picture, and back (View Transitions, where
    the browser has them). Still under reduced motion: the page simply changes. */

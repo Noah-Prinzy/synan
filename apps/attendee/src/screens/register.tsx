@@ -1,8 +1,10 @@
 import { pageTitle } from "@synan/ui/brand";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { buttonClass, RewardMoment } from "@synan/ui/components";
-import { PANEL, PageHeader, PageShell } from "../components/page";
+import { buttonClass } from "@synan/ui/components";
+import { RegisterDone } from "./register-done";
+import { PANEL, PageHeader, PageShell, StickyAction } from "../components/page";
+import { EventPicture } from "../components/event-picture";
 import { ErrorState, OfflineState, SkeletonCells, StateBlock } from "../components/states";
 import { useSession } from "../data/auth";
 import { formatLongDay, formatTime, zoneLabel } from "../data/format";
@@ -53,62 +55,55 @@ const statements: Record<Step, string> = {
 };
 
 /**
- * The steps, named, over one soft track that fills to the current step (the accent marks
- * progress). A finished step is a link back to it.
+ * The steps, named, each over its own bar: done is ink, the current step the accent, the rest a
+ * tonal step. A finished step is a link back to it.
  */
 function Stepper({ slug, activeIndex }: { slug: string; activeIndex: number }) {
   return (
-    <div className="mx-auto mt-10 w-full max-w-115">
-      <ol aria-label="Registration steps" className="grid grid-cols-3 gap-2">
-        {steps.map((item, index) => {
-          const state = index < activeIndex ? "done" : index === activeIndex ? "current" : "todo";
-          const body = (
-            <>
-              <span aria-hidden="true" className={state === "done" ? "text-brand" : state === "current" ? "size-1.5 rounded-full bg-brand" : "hidden"}>
-                {state === "done" ? "✓" : null}
-              </span>
-              {item.label}
-              {state === "done" ? <span className="sr-only">(done, select to change)</span> : null}
-            </>
-          );
-          const look = `flex min-h-11 items-center justify-center gap-2 text-13 sm:text-15 ${state === "current" ? "font-medium" : "text-muted-foreground"}`;
-          return (
-            <li key={item.id} aria-current={state === "current" ? "step" : undefined} className="min-w-0">
-              {state === "done" ? (
-                <Link to={`/events/${slug}/register/${item.id}`} className={`${look} hover:text-foreground`}>
-                  {body}
-                </Link>
-              ) : (
-                <span className={look}>{body}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <span aria-hidden="true" className="mt-2 block h-0.5 bg-surface-3">
-        <span className="block h-full origin-left bg-brand transition-transform duration-240 ease-standard motion-reduce:transition-none" style={{ transform: `scaleX(${(activeIndex + 0.5) / 3})` }} />
-      </span>
-    </div>
+    <ol aria-label="Registration steps" className="rise mt-6 grid max-w-160 grid-cols-3 gap-1" style={{ ["--i" as string]: 1 }}>
+      {steps.map((item, index) => {
+        const state = index < activeIndex ? "done" : index === activeIndex ? "current" : "todo";
+        const bar = state === "done" ? "shadow-[inset_0_3px_0_var(--foreground)]" : state === "current" ? "shadow-[inset_0_3px_0_var(--brand)]" : "shadow-[inset_0_3px_0_var(--surface-3)]";
+        const look = `flex min-h-11 items-start gap-1.5 pt-2.5 text-13 font-semibold sm:text-15 ${bar} ${state === "todo" ? "text-muted-foreground" : "text-foreground"}`;
+        const body = (
+          <>
+            <span className="font-mono">{index + 1}</span> {item.label}
+            {state === "done" ? <span className="sr-only">(done, select to change)</span> : null}
+          </>
+        );
+        return (
+          <li key={item.id} aria-current={state === "current" ? "step" : undefined} className="min-w-0">
+            {state === "done" ? (
+              <Link to={`/events/${slug}/register/${item.id}`} className={`${look} hover:text-brand`}>
+                {body}
+              </Link>
+            ) : (
+              <span className={look}>{body}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
-/** Under the form: what you are registering for, and what happens after. Quiet words, no frame. */
-function Aside({ event, done = false }: { event: EventSummary; done?: boolean }) {
+/** Beside the form on a computer: the event you are registering for, and what happens after. */
+function Aside({ event }: { event: EventSummary }) {
   return (
-    <aside aria-label="About this registration" className="mx-auto mt-14 grid max-w-160 gap-10 text-15 sm:grid-cols-2">
-      <div>
-        <p className="text-13 text-muted-foreground">{done ? "You're registered for" : "You're registering for"}</p>
-        <p className="mt-2 font-display text-21 leading-tight font-medium">{event.title}</p>
-        <p className="mt-2 text-muted-foreground">
-          {formatLongDay(event.startsAt, event.timezone)} · doors <span className="font-mono">{formatTime(event.startsAt, event.timezone)}</span>
-          <br />
-          {event.venue}, {event.city}
-        </p>
-        <p className="mt-4 text-13 text-muted-foreground">Times are {zoneLabel(event.timezone, event.startsAt)}.</p>
+    <aside aria-label="About this registration" className={`${PANEL} p-5 text-15`}>
+      <div className="aspect-16/9 overflow-hidden">
+        <EventPicture event={event} />
       </div>
-      <div>
-      <h2 className="text-15 font-medium">What happens next</h2>
-      <ol className="mt-4 flex flex-col gap-4 text-15 text-muted-foreground">
+      <p className="mt-4 text-13 font-semibold text-muted-foreground">You're registering for</p>
+      <p className="mt-1 font-display text-21 leading-tight font-semibold">{event.title}</p>
+      <p className="mt-1.5 text-muted-foreground">
+        {formatLongDay(event.startsAt, event.timezone)} · doors <span className="font-mono">{formatTime(event.startsAt, event.timezone)}</span>
+        <br />
+        {event.venue}, {event.city}
+      </p>
+      <p className="mt-2 text-13 text-muted-foreground">Times are {zoneLabel(event.timezone, event.startsAt)}.</p>
+      <h2 className="mt-6 text-15 font-semibold">What happens next</h2>
+      <ol className="mt-3 flex flex-col gap-3 text-15 text-muted-foreground">
         {[
           "We email you a link to your pass. Nothing to print.",
           "At the entrance, show the pass to collect your wristband.",
@@ -120,7 +115,6 @@ function Aside({ event, done = false }: { event: EventSummary; done?: boolean })
           </li>
         ))}
       </ol>
-      </div>
     </aside>
   );
 }
@@ -288,80 +282,37 @@ export default function Register({ step }: { step: Step }) {
   if (sent) {
     // POST /users/register answers 202 and emails a link: the pass opens from that link,
     // which also signs the person in. Already signed in as that address → straight to it.
-    const signedInAsThem = session?.email.toLowerCase() === sent.email.toLowerCase();
-    // Mock build only: no email is sent, so a button stands in for the link.
-    const emailedLink = import.meta.env.DEV ? emailedLinkFor(sent.email, "/pass") : null;
+    // The view itself (and the "Save your pass" prompt) is screens/register-done.tsx.
     return (
       <PageShell>
-        <PageHeader label={`Registered · ${dateLine} · ${event.city}`} title="You're in.">
-          <p className="text-15 font-medium text-success">
-            <RewardMoment>Registered for {event.title}</RewardMoment>
-          </p>
-        </PageHeader>
-        <div>
-          <section className={`${PANEL} mx-auto mt-10 max-w-160 p-6 sm:p-10`} aria-labelledby="sent-title">
-            <h2 id="sent-title" className="font-display text-28 leading-tight font-medium">
-              {signedInAsThem ? "Your pass is ready." : "Your pass is on its way."}
-            </h2>
-            <p className="mt-3 max-w-[52ch] text-17 leading-relaxed text-muted-foreground">
-              {signedInAsThem ? (
-                <>A copy is also on its way to {sent.email}. Show the pass when you arrive to collect your wristband.</>
-              ) : (
-                <>
-                  We've emailed a link to <span className="text-foreground">{sent.email}</span>. Open it on your phone: it
-                  signs you in and opens your pass, which is what you show at the entrance.
-                </>
-              )}
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              {signedInAsThem ? (
-                <Link to="/pass" className={primaryButton}>
-                  Open my pass
-                </Link>
-              ) : emailedLink ? (
-                <Link to={emailedLink} className={primaryButton}>
-                  Open the emailed link
-                </Link>
-              ) : null}
-              <Link to={`/events/${slug}`} className={secondaryButton}>
-                Back to the event
-              </Link>
-            </div>
-            {!signedInAsThem ? (
-              <p className="mt-6 max-w-[52ch] text-15 text-muted-foreground">
-                Nothing after a few minutes? Check your spam folder, or{" "}
-                <Link
-                  to={`/sign-in?email=${encodeURIComponent(sent.email)}`}
-                  className="text-foreground underline underline-offset-4 hover:text-brand"
-                >
-                  send the link again
-                </Link>
-                .{emailedLink ? " (Mock build: no email is sent; the button above stands in for the link.)" : ""}
-              </p>
-            ) : null}
-          </section>
-          <Aside event={event} done />
-        </div>
+        <RegisterDone
+          event={event}
+          slug={slug}
+          email={sent.email}
+          signedInAsThem={session?.email.toLowerCase() === sent.email.toLowerCase()}
+          // Mock build only: no email is sent, so a button stands in for the link.
+          emailedLink={import.meta.env.DEV ? emailedLinkFor(sent.email, "/pass") : null}
+        />
       </PageShell>
     );
   }
 
   return (
-    <PageShell>
+    <PageShell side={<Aside event={event} />} sideOnPhone={false}>
       <PageHeader
         label={
           <>
-            {event.title} · {dateLine} · Step <span className="font-mono">{activeIndex + 1}</span> of <span className="font-mono">3</span>
+            Register for {event.title} · Step <span className="font-mono">{activeIndex + 1}</span> of <span className="font-mono">3</span>
           </>
         }
-        title={`${steps[activeIndex]?.label ?? ""}.`}
+        title={steps[activeIndex]?.label ?? ""}
         more={statements[step]}
       />
       <Stepper slug={slug} activeIndex={activeIndex} />
 
-      <div>
+      <div className="max-w-160">
         <div>
-          <div className={`${PANEL} mx-auto mt-10 max-w-160 px-5 py-8 sm:p-10`}>
+          <div className={`${PANEL} rise mt-8 p-5 sm:p-8`} style={{ ["--i" as string]: 2 }}>
 
             {step === "identity" ? (
               duplicate ? (
@@ -448,14 +399,14 @@ export default function Register({ step }: { step: Step }) {
                     />
                   </Field>
 
-                  <div className="mt-2 flex flex-row-reverse items-center justify-between gap-4 pt-2">
+                  <StickyAction className="flex-row-reverse justify-between">
                     <button type="submit" className={primaryButton}>
                       Continue
                     </button>
                     <Link to={`/events/${slug}`} className={backLink}>
                       Cancel
                     </Link>
-                  </div>
+                  </StickyAction>
                 </form>
               )
             ) : step === "profile" ? (
@@ -478,14 +429,14 @@ export default function Register({ step }: { step: Step }) {
                   onChange={(checked) => setDraft((current) => ({ ...current, zoneConsent: checked }))}
                 />
 
-                <div className="flex flex-row-reverse items-center justify-between gap-4 pt-2">
+                <StickyAction className="flex-row-reverse justify-between">
                   <button type="submit" className={primaryButton}>
                     Continue
                   </button>
                   <Link to={`/events/${slug}/register/identity`} className={backLink}>
                     Back
                   </Link>
-                </div>
+                </StickyAction>
               </form>
             ) : (
               <form noValidate onSubmit={submitConfirm} className="flex flex-col gap-10">
@@ -527,7 +478,7 @@ export default function Register({ step }: { step: Step }) {
                   </div>
                 ) : null}
 
-                <div className="flex flex-row-reverse flex-wrap items-center justify-between gap-4 pt-2">
+                <StickyAction className="flex-row-reverse justify-between">
                   <button type="submit" aria-busy={sending || undefined} className={`${primaryButton} ${sending ? "pointer-events-none" : ""}`}>
                     {sending ? "Sending your pass…" : "Send my pass"}
                     {sending ? (
@@ -539,12 +490,11 @@ export default function Register({ step }: { step: Step }) {
                   <Link to={`/events/${slug}/register/profile`} className={backLink}>
                     Back
                   </Link>
-                </div>
+                </StickyAction>
               </form>
             )}
           </div>
         </div>
-        <Aside event={event} />
       </div>
     </PageShell>
   );

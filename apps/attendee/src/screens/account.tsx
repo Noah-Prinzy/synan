@@ -9,10 +9,20 @@ import { isPhone } from "../data/registration";
 import { primeResource, useResource } from "../data/resource";
 import { PageHeader, PageShell, Section } from "../components/page";
 import { ErrorState, OfflineState, SkeletonCells } from "../components/states";
-import { ActionButton, Badge, ThemeSwitch, buttonClass } from "@synan/ui/components";
+import { ActionButton, ThemeSwitch, buttonClass } from "@synan/ui/components";
+import { Status } from "../components/icons";
 import { fieldClass } from "../components/form-styles";
 
 const label = "text-13 font-medium text-muted-foreground";
+
+/** The pass state in plain words, beside its icon. */
+const passWords: Record<Pass["state"], string> = {
+  READY: "Ready",
+  "NOT YET BOUND": "Not yet bound",
+  "UNDER REVIEW": "Under review",
+  REVOKED: "Revoked",
+  REPLACED: "Replaced",
+};
 
 /** The pass (for the credential block) and GET /me (for the profile), together. */
 async function loadAccount(): Promise<Profile> {
@@ -76,6 +86,30 @@ function ConfirmDialog({
   );
 }
 
+/** On a computer, the account's sections as a list on the left; on a phone they simply stack. */
+function AccountNav({ hasPass }: { hasPass: boolean }) {
+  const items = [
+    { id: "profile", label: "Profile" },
+    ...(hasPass ? [{ id: "pass", label: "Pass and wristband" }] : []),
+    { id: "privacy", label: "Privacy and your data" },
+    { id: "appearance", label: "Appearance" },
+    { id: "sign-out", label: "Sign out" },
+  ];
+  return (
+    <nav aria-label="Account sections" className="hidden flex-col gap-0.5 lg:sticky lg:top-24 lg:mt-12 lg:flex">
+      {items.map((item) => (
+        <a
+          key={item.id}
+          href={`#${item.id}`}
+          className="flex min-h-11 items-center px-3 text-15 font-medium text-muted-foreground transition-colors duration-150 ease-standard hover:bg-surface-2 hover:text-foreground motion-reduce:transition-none"
+        >
+          {item.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export default function Account() {
   useEffect(() => {
     document.title = pageTitle("Account");
@@ -97,12 +131,14 @@ export default function Account() {
 
   return (
     <PageShell>
+      <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-14">
+      <AccountNav hasPass={pass !== null} />
+      <div className="min-w-0">
       <PageHeader
-        label="Your details"
-        title="Account."
+        title="Your account"
         more={
           <>
-            Signed in as <span className="text-foreground">{session.email}</span>.
+            Signed in as <span className="text-foreground">{session.email}</span>
           </>
         }
       />
@@ -129,6 +165,8 @@ export default function Account() {
           }}
         />
       )}
+      </div>
+      </div>
 
       {confirmLost ? (
         <ConfirmDialog
@@ -192,7 +230,7 @@ function AccountRows({
   // Several passes: say which one this block is about (the one the pass screen shows).
   const several = passChoices().length > 1;
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="rise max-w-3xl" style={{ ["--i" as string]: 1 }}>
       <Section label="Profile" id="profile">
         <ProfileBlock profile={profile} email={email} />
       </Section>
@@ -204,9 +242,9 @@ function AccountRows({
           <div>
             <dt className={label}>Pass</dt>
             <dd className="mt-1.5">
-              <Badge tone={pass.state === "READY" ? "success" : pass.state === "UNDER REVIEW" ? "warning" : pass.state === "REVOKED" ? "destructive" : "neutral"} dot>
-                {pass.state}
-              </Badge>
+              <Status tone={pass.state === "READY" ? "ok" : pass.state === "UNDER REVIEW" ? "warn" : pass.state === "REVOKED" ? "bad" : "quiet"}>
+                {passWords[pass.state]}
+              </Status>
             </dd>
           </div>
           <div>
@@ -217,17 +255,15 @@ function AccountRows({
             <dt className={label}>Wristband</dt>
             <dd className="mt-1 text-17">
               {pass.band ? (
-                <span className="flex items-center gap-2">
-                  <span className="size-2 rounded-full bg-success" aria-hidden />
-                  Bound <span className="font-mono text-15 text-muted-foreground">{pass.band.hint}</span>
-                </span>
+                <Status tone="ok" icon="band">
+                  Bound · ends <span className="font-mono">{pass.band.hint}</span>
+                </Status>
               ) : (
                 <>
                   {pass.bandLost ? (
-                    <span className="flex items-center gap-2">
-                      <span className="size-2 rounded-full bg-warning" aria-hidden />
+                    <Status tone="warn" className="mb-1">
                       Reported lost
-                    </span>
+                    </Status>
                   ) : null}
                   <Link to="/pass/pair" className="-my-3 inline-flex min-h-11 items-center underline underline-offset-4 hover:text-brand">
                     {pass.bandLost ? "Bind a new one" : "Not bound yet — bind one"}

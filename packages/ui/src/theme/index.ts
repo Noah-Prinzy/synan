@@ -14,7 +14,7 @@
  *   <meta name="theme-color">    browser chrome: the ground of the resolved theme
  *   <meta name="color-scheme">   the resolved theme
  */
-import { createElement, useEffect, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useSyncExternalStore } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
@@ -88,39 +88,3 @@ export const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
-
-/**
- * The slot for the Attendee Portal's living background (D-37): "Arrivals" (./living.tsx wires it,
- * ./arrivals.ts draws it). It is never on the critical path:
- * nothing of it loads until the page has painted and the browser is idle, and it arrives in its
- * own chunk. Admin Command and the Gate Scanner do not use it.
- */
-function loadScene(): Promise<{ default: ComponentType }> | null {
-  return import("./living");
-}
-
-export function LivingBackground() {
-  const [Scene, setScene] = useState<ComponentType | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      loadScene()?.then(
-        (m) => {
-          if (!cancelled) setScene(() => m.default);
-        },
-        () => {
-          /* offline before the chunk was cached: the page simply has no background */
-        },
-      );
-    };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    const later = () => (w.requestIdleCallback ? w.requestIdleCallback(load, { timeout: 2000 }) : window.setTimeout(load, 200));
-    if (document.readyState === "complete") later();
-    else window.addEventListener("load", later, { once: true });
-    return () => {
-      cancelled = true;
-      window.removeEventListener("load", later);
-    };
-  }, []);
-  return Scene ? createElement(Scene) : null;
-}

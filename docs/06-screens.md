@@ -14,19 +14,22 @@ Calm, mobile-first, neutral in either theme ([05 §3](05-design-system.md)). Dis
 public; everything else is authenticated. The theme switch (System · Light · Dark) sits in the
 footer and on the account screen.
 
-The structure of this surface is D-37 ([05 §2.1](05-design-system.md)): one statement per screen,
-generous space, soft tonal panels and no ruled lines, over Arrivals, the living background (a festival ground drawn in glyphs). The event page
-alone is richer: its picture, the event's name set large, a glass card of key facts and a small
-"rooms now" panel. The hard rules in [05 §1](05-design-system.md) apply: square corners, tone
-instead of lines, and the brand colour never a large fill.
+The structure of this surface is D-37 as redesigned on 2026-12-02 ([05 §2.1](05-design-system.md)):
+left-aligned pages on a plain ground (no background picture or animation), generous space, soft
+tonal panels and no ruled lines. Each page has a title and a muted lede, then the thing the person
+came for; on a computer (1024px and wider) a second column beside it carries what helps next. The
+hard rules in [05 §1](05-design-system.md) apply: square corners, tone instead of lines, the brand
+colour never a large fill, and status always an icon and a word.
 
-One minimal **top bar** on every screen: the wordmark, `Events` and `My pass`, and one action:
-`Sign in`, or the holder's initials once signed in (they open the account). On a phone it keeps
-the wordmark and the action, and a `Menu` button opens a full-height menu of large words (Events,
-My pass, Agenda, Updates, Account or Sign in, each with one quiet line), `Show my pass`, and who is
-signed in; Escape or Close returns focus to the button. Agenda and Updates are reached from that
-menu and from the footer. The **footer** is two quiet lines of words and the theme switch. A tonal
-bottom bar offers `My pass` to anyone with a credential.
+One **top bar** on every screen stays at the top: the wordmark, then from a tablet up the four
+places `Events`, `My pass`, `Agenda` and `Updates` (the current one in ink with a short accent
+mark), and one action: `Sign in`, or the holder's initials once signed in (they open the account).
+On a phone the four places sit in a **bottom bar** instead, each an icon and a word, so the pass is
+one tap from anywhere; it replaces the old full-height menu and the separate My pass bar. The bottom
+bar steps aside while the keyboard is up and is not shown on sign-in. On a phone a page's main
+action (Register, View your pass, Continue, Send my pass) sticks to the foot of the screen, just
+above the bottom bar. The **footer** is one quiet line of words, `Bind a wristband`, `Privacy and
+your data`, and the theme switch.
 
 ### 1.1 Route map
 
@@ -35,8 +38,8 @@ a half-finished registration survives a refresh and can be re-entered from an em
 
 | Route | Screen | Auth | Data | Key components |
 | --- | --- | --- | --- | --- |
-| `/` | A1 Discover | public | `GET /events?state=published,live` | statement, filter chips, `EventPicture`, `Badge`, `MyPassBar` |
-| `/events/:slug` | A2 Event detail | public | `GET /events/:slug`, `GET /events/:id/occupancy` (public scope), `GET /me/registration` | `EventPicture`, glass key facts, rooms now, `SessionRow` |
+| `/` | A1 Discover | public | `GET /events?state=published,live`; signed in, `GET /me/sessions` | lead event, `EventPicture`, event rows, `Status`, Next for you |
+| `/events/:slug` | A2 Event detail | public | `GET /events/:slug`, `GET /events/:id/occupancy` (public scope), `GET /me/registration` | `EventPicture`, key facts, `Status`, rooms now, programme rows, sticky action |
 | `/events/:slug/register` | A3 → redirect | public | — | redirects to `/identity` |
 | `/events/:slug/register/identity` | A3 step 1 | public | — | `RegistrationStepper`, `IdentityForm` |
 | `/events/:slug/register/profile` | A3 step 2 | public | `GET /events/:slug/profile-schema` | `DynamicProfileForm`, `ConsentRow` |
@@ -55,29 +58,34 @@ a half-finished registration survives a refresh and can be re-entered from an em
 ### 1.2 Screens
 
 **A1 · Discover `/`**
-One centred statement, worked out from the listing ("Two events are on right now. Three more
-events are coming up."), with a quiet line above it (the greeting, the date). Under it the filters
-as tonal chips (All · Live · Upcoming, each with its count), the chosen one ink. Then the events in
-two shelves, **On now** and **Coming up**: each event is its picture (or its designed cover: the
-date set large on a soft light) with the state, title, venue and date set under it on the ground,
-no frame. Opening an event carries its picture into the event page where the browser can (a short
-morph; none under reduced motion).
+Leads with what is on now: the live event's picture (or its designed cover, the date set large),
+then `Live now · 864 inside`, the event's name very large, its place and dates and when the doors
+opened, and two actions: `Show my pass` (signed in) and `Programme and rooms`. When nothing is live
+it leads with the next event to open (`Opens in 3 days`, `See the event`). The other events follow
+as rows, not a grid of cards, under **Also on now**, **Coming up** and **Ended**: the day large in
+mono with the month under it, the name, the place and dates (with the count inside when live), and
+when in words (`Live now` with its icon, `In 3 days`, `Ended`). Beside the rows on a computer, after
+them on a phone: **Next for you**, the signed-in person's session on now or next, with its time,
+room and how full it is, and `My agenda`; signed out, `Registered already?` with `Sign in`.
+Opening an event carries its picture into the event page where the browser can (a short morph;
+none under reduced motion).
 
 Only listed events appear. Private Invitation events are never shown here.
 
 States: empty (no published events), loading (skeleton cards), error (offline copy with retry).
 
 **A2 · Event detail `/events/:slug`**
-The richer page. It opens on the event's **picture**, full width and full height, or the designed
-no-photo cover when the event has none. The top bar lies clear over the picture and turns solid as
-soon as the page moves; its action there is `Register` (`View your pass` once registered). On the
-picture: `All events`, a mono capital eyebrow (dates · venue), and the event's **name** set very
-large. At its foot a **glass card** of key facts (state, when, where, how busy it is right now) with
-the call to action, and on wide screens a small **Rooms now** panel (each room's word and bar). On a
-phone the rooms panel follows the picture. Below the picture, on Arrivals: **About**, the
-**Programme** (today's sessions as a rhythm list; the session on now is lifted on a tonal step),
-**Venue** (a short list), and **Questions**. If the event is `closed`, the call to action becomes
-`View your pass`.
+The event's **picture**, or the designed no-photo cover with its date set large, across the column.
+Under it the status (`Live now · 864 inside`, `Opens in 3 days`, `Ended`), the event's **name** very
+large, and the facts: When, Where, You (`Registered` or `Checked in`, with a tick) and, while live,
+how full it is inside, in words with a bar. A line says what happens next (with `Sign in to see your
+pass` when signed out). Then **About**, the **Programme** (rows by day; the session on now lifted on
+a tonal step and marked `On now`; a room filling up marked `Nearly full · 98%` or `Full` with its
+icon), the **venue** (a short list), and **Questions**. On a computer a second column stays beside
+the page: the call to action on a panel (`Register`, `View your pass` once registered, `Browse other
+events` when closed) and **Rooms now** (each room's word, bar and percentage). On a phone and a
+tablet the call to action sticks to the foot of the screen above the bottom bar, and Rooms now
+follows the page.
 
 Occupancy here and on A6 is the public view ([03 §5](03-security-privacy.md)), read without
 signing in and refreshed about every 10 seconds while the event is live, every minute otherwise,
@@ -87,19 +95,25 @@ on-site total is shown. On A6 the indicator reads `Full`, `Nearly full · N plac
 less), `N places left`, `Not open yet`, or `Places available` when the count is withheld.
 
 **A3 · Registration `/events/:slug/register`**
-Three steps: **Your details → A few questions → Check and send**. Each step's name is the
-screen's statement ("Your details. Your pass arrives by email."), with the event and "Step N of 3"
-above it and a stepper whose done part is a soft accent track. The form sits on one tonal panel in
-a single centred column; "You're registering for" and "What happens next" follow it.
+Three steps: **Your details → A few questions → Check and send**. Left-aligned, 40rem wide: the
+step's name is the title ("Your details", lede "Your pass arrives by email."), with "Register for
+{event} · Step N of 3" above it, then a named three-part bar (done in ink, the current step in the
+accent; a done step links back). The form sits on one tonal panel. On a computer the event you are
+registering for (its picture, date, doors, venue) and "What happens next" stay in view on the
+right; on a phone they are left out, and the step's action (`Continue`, `Send my pass`) stays on
+screen above the bottom bar, or on the keyboard while typing.
 - Identity: full name, email, phone (optional, with the note "Only used if the desk needs to reach
   you on the day").
 - Profile: event-defined fields from `profile_jsonb` — rendered from a schema-driven form (text, select,
   multi-select, consent checkbox). Consent for zone presence is a separate, unticked-by-default row with
   a plain-language explanation and a `what we store` disclosure (P-12).
 - Confirm: summary, `Send my pass` primary action.
-Success replaces the step body with an inline confirmation, "You're in.": the pass link has been
+Success replaces the step body with an inline confirmation, "You're in.", left-aligned with the
+event in a side panel on a computer (the approved layout of 2026-12-02): the pass link has been
 emailed (`POST /users/register` answers 202), "Open it on your phone: it signs you in and opens your
-pass", with an action to send it again. The answers wait on the server with the emailed link
+pass", with an action to send it again. Under it, the prompt `Save your pass for when you have no
+signal` (described under A4); someone not yet signed in on this device is told to save the pass
+once it opens on their phone. The answers wait on the server with the emailed link
 ([03 §5](03-security-privacy.md)), so the link completes the registration on whichever device
 opens it, then opens A4 on that pass. If the registration is somehow not complete when the link is
 opened, the attendee lands back on the form, now signed in, and finishes it there. Someone already
@@ -112,31 +126,35 @@ approval (D7), Private Invitation through A10, Public through A11
 ([01 §4](01-product.md)).
 
 **A4 · My pass `/pass` ★**
-The single most important attendee screen, in one centred column: the state and the event on one
-line, the statement ("Your pass, Amara." and what it is for, muted), then the code on its card.
+The single most important attendee screen, in the approved layout of 2026-12-02: the code first and
+biggest on its white card, then who, what and where. On a phone they stack, code on top; on a
+computer they stand side by side, code on the left. Beside the code: the status as a word and an
+icon (`Ready for the gate`, `Ready for the entrance`, `On hold`, `Cancelled`, `Replaced`) with the
+credential state verbatim after it, the holder's name as the heading, the tier and event, then Day,
+Doors, Venue and Wristband as a short list, the actions, and the save prompt.
 - **Pass switch.** Someone registered for more than one event sees a row of chips above the code,
   one per pass (event title and day), soonest first; the chosen one is ink. The
   choice is remembered on the device. Cancelled registrations and registrations without a pass are
   not offered.
 - Credential state verbatim: `READY` / `NOT YET BOUND` / `UNDER REVIEW` / `REVOKED` / `REPLACED`.
-- QR on an opaque white card, black on white in both themes, with the holder's name + tier beneath. The name is the one on
-  the account; without one, the start of the email address. The code **rotates** on a short
+- QR on an opaque white card, black on white in both themes; the holder's name and tier stand beside it. The
+  name is the one on the account; without one, the start of the email address. The code **rotates** on a short
   interval (D-05); a thin progress bar shows time to the next code, so the change never looks like
   a glitch.
 - The screen says what the QR is for: `Show this at the desk when you arrive to collect your wristband`
-  (the desk reads it with `Scan pass`, D8). Once a
-  band is bound, the wristband row moves to the top and the QR folds beneath it as "Arrival code,
-  for the entrance and desk", because inside the venue the band is the key (D-11). At an event
-  without wristbands (D-32), the QR is the pass at every gate, and the screen says so.
+  (the desk reads it with `Scan pass`, D8). Once a band is bound it says the wristband is the key
+  inside the venue and the code is for the entrance and the desk (D-11); the code stays first. At an
+  event without wristbands (D-32), the QR is the pass at every gate, and the screen says so.
 - Once the first entry scan has let them in, a line under the statement reads `Checked in at 21:42`,
   in the event's time zone (with the day added when it was not today there). The phone app shows
   the same line under the event name. It comes from `checked_in_at` in `GET /me/registrations`, so
   it appears on the next load of the pass, not the moment the gate admits them.
-- Wristband line, one of three: `Bound ••9F3A` (the band's last four characters, never the whole
-  UID) with a green dot; `Not bound yet`, with `Bind a band` and where to bind one; or `Reported
+- Wristband, one of three: `Bound · ends 9F3A` (the band's last four characters, never the whole
+  UID) with the band icon; `Not bound yet`, with `Bind a band` and where to bind one; or `Reported
   lost`, with `Bind a new band`. Reporting a band lost is on A8.
-- Actions: `Email me a copy` and `Keep screen on` (a toggle remembered on the device; it stops the
-  phone dimming or locking while the pass is shown; a web page cannot set brightness itself).
+- Actions: `Bind a band` (when none is bound), `Email me a copy` and `Keep screen on` (a toggle
+  remembered on the device; it stops the phone dimming or locking while the pass is shown; a web
+  page cannot set brightness itself).
   `Add to Wallet` returns when wallet passes are built ([01 §5](01-product.md), [07 §5](07-roadmap.md)).
 - On a phone the whole QR is visible without scrolling, in portrait and in landscape. The
   emailed copy is single-use, and the screen says so.
@@ -145,36 +163,62 @@ line, the statement ("Your pass, Amara." and what it is for, muted), then the co
 - Live region: if the credential is revoked while the screen is open, the QR is replaced in place by a
   stop-coloured panel. This is driven by `stream/me` (P-16).
 
-Offline: the device keeps the last pass and the codes fetched ahead, so the pass opens at once and
-works without signal. The QR keeps rotating through those codes, and a quiet `Offline — your pass
-still works.` line appears. If the phone stays offline past those codes, the screen says "Your pass
-needs a connection" and points to the emailed copy or the desk.
+Offline: the device keeps the last pass and the codes fetched ahead (15 one-minute codes, O-07), so
+the pass opens at once and works without signal; once the portal is on the home screen it opens
+with no connection at all (the service worker keeps the app). The QR keeps rotating through the
+kept codes. A line under the card says how long that lasts: online, `Kept on this phone: works with
+no signal until 14:32`; offline, `Offline copy. The code works at the gate until 14:32.` If the
+phone stays offline past those codes, the code is replaced by "Your pass needs a connection":
+connect for a moment and it comes back; until then show the emailed copy (it works once) or go to
+the desk with photo ID. An expired code is never shown.
+
+Save prompt, `Save your pass for when you have no signal`: on A4 under the actions while the pass
+is usable, and after registering (A3), until this device has saved it; `Not now` hides it for the
+visit. Two ways, whichever the phone allows: `Add to home screen` (Android replays the browser's
+offer; on an iPhone or iPad it opens the two taps, Share then Add to Home Screen, and `Done, it's on
+my home screen`), and `Save a picture of my pass`. The picture is drawn on the phone, light whatever
+the theme, and saved through the share sheet on a phone (Photos on an iPhone) or as a download: it
+holds the name, tier, event, day, doors and venue, what to do at the entrance, and the line "This
+picture is not an entrance code. It helps the desk find you." It never holds a code, so a shared
+copy admits no one. The device remembers that the pass was saved (the home screen for every pass, a
+picture per event) and stops asking; the installed app never asks.
 
 **A5 · Bind wristband `/pass/pair`**
-Two modes in one screen, chosen with a segmented tonal control: **Tap** (Web NFC, Android Chrome) — a pulsing target area, reads the UID, shows
-it in mono, confirm. **Desk code** — 6-character code from the provisioning clerk. On success, a
-confirmation panel with the band UID and a `this band is now you` line. Failure states are explicit:
+Two ways, two panels, nothing else (the approved layout of 2026-12-02), under the heading "Bind your
+wristband". **Tap it on your phone** (Web NFC, Android Chrome): `Start tapping`, then `Stop
+reading` while it listens; a phone that cannot read bands says so and points to the desk code.
+**Or type the desk code**: the 6-character code from the provisioning clerk, then `Bind`. Typing a
+desk code stops a tap reading in progress. On success, "Band bound." with the band UID and a
+`This band is now you` line. Failure states are explicit:
 `Already bound to another attendee` (with a `get help` action), `Unknown band`, `NFC unavailable on this
 device → use the desk`.
 
 **A6 · My agenda `/agenda`**
-Chronological list of the attendee's sessions, grouped `Now · Next · Later`, with sessions that have
-ended kept under `Earlier` and each day labelled. Each row: time (mono), title,
-room, and a live `space left` indicator sourced from telemetry. The list is a rhythm of rows; `Now`
-rows are lifted on a tonal step.
-Tapping opens the event detail scrolled to the session.
+Title `My agenda`, then the attendee's sessions as rows, grouped `Now · Next · Later`, with sessions
+that have ended kept under `Earlier` (muted, `Ended`) and each day labelled. Each row: time (mono),
+title, room, and a live `space left` indicator sourced from telemetry, with an icon when it is
+`Nearly full` or `Full`. `Now` rows are lifted on a tonal step and say `On now`. On a computer an
+**Up next** panel stays beside the list: the session on now or next, how soon, its room and event,
+how full, and `See it in the programme`.
+Tapping a row opens the event detail scrolled to the session.
 
 **A7 · Notifications `/notifications`**
-Chronological feed: room at capacity, schedule change, credential update, event-wide announcements.
-Unread rows are lifted on a tonal step. Empty state: `Nothing yet — we'll only message you when it matters.`
+Title `Updates`, lede "Messages from the organisers and the venue. N new.", and one action, `Mark all
+read`, while any are unread. Then a plain list, newest first: room at capacity, schedule change,
+credential update, event-wide announcements, each with its time (mono), title, body and kind.
+Unread rows are lifted on a tonal step, set in stronger type and carry the word `New`, never only a
+dot. Empty state: `Nothing yet — we'll only message you when it matters.`
 
 **A8 · Account `/account`**
-Sections as titled tonal panels:
+Title `Your account`, "Signed in as {email}". Sections as titled tonal panels; on a computer the
+sections are listed on the left (Profile, Pass and wristband, Privacy and your data, Appearance,
+Sign out) and stay in view; on a phone they stack:
 - **Profile.** Name and phone, edited with `Edit details`; the email is shown but not editable. The
   phone is shown masked (`••••• 4567`); the field starts empty with the mask as its hint, and
   leaving it empty keeps the number on file.
 - **Pass and wristband** (when there is a pass): the pass being shown, its band by its last four
-  characters, and `Report lost band` when a band is bound. Reporting asks first ("Mark your band as
+  characters, each state as an icon and a word (`Ready`, `Bound · ends 1234`, `Reported lost`), and
+`Report lost band` when a band is bound. Reporting asks first ("Mark your band as
   lost?"), then stops the band at every gate at once; the desk binds a new one
   ([03 §8.2](03-security-privacy.md)).
 - **Privacy:** `what we store`, retention window, `Export my data`, `Delete my data` (confirmed
@@ -183,9 +227,10 @@ Sections as titled tonal panels:
 - Sign out.
 
 **A9 · Auth `/sign-in`, `/verify`**
-Email-only. One statement ("Welcome back. Sign in with your email and we'll send you a link."),
-one field with the hint "No password needed. The link signs you in here.", `Email me a link`, and
-"First time here? Register for an event". The emailed link opens `/auth/verify` with the token
+Email-only. The statement "Sign in with your email." with the lede "No password. We send a link
+that signs you in on this device, and your pass opens.", and beside it on a computer (under it on a
+phone) one panel: one field with the hint "No password needed. The link signs you in here.",
+`Email me a link`, and "First time here? Find an event and register". No bottom bar on these pages. The emailed link opens `/auth/verify` with the token
 after a `#`; `/verify` is the same screen. It handles the token, shows a 3-second confirmation,
 then routes to `/pass`, or back into a registration the link was sent for. No password anywhere on
 the attendee side.
@@ -196,7 +241,9 @@ emailed, which keeps the token off servers and logs; and `/invite/:token`, which
 after the `#` at once. A link whose token is malformed says "This invitation link is incomplete."
 
 The page reads the invitation before anything is asked (`POST /invitations/read`): the event
-(which is not publicly listed), who invites, the organiser contact, and the reply-by time. Then:
+(which is not publicly listed), who invites, the organiser contact, and the reply-by time. The
+event's name is the large title, left-aligned, with who invited you above it; the reply sits on a
+panel under it, and on a computer the event and "What happens next" stay beside it. Then:
 1. The guest gives the email address the invitation was sent to, and chooses `Accept` or `Decline`.
 2. Accepting collects the name, any event-defined profile fields, and the zone-presence consent
    row, then `Accept and send my pass` issues the pass and routes to A4.

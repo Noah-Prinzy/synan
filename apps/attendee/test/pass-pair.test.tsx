@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
  * A5 · Bind wristband (screens/pass-pair.tsx):
- * - Web NFC scanning passes an AbortSignal and tears down its reading listener on tab switch,
- *   unmount, and after the first tag read.
+ * - Web NFC scanning passes an AbortSignal and tears down its reading listener on Stop, on moving
+ *   to the desk code, on unmount, and after the first tag read.
  * - Direct mount triggers loadPass() via usePass() so an already-bound pass is never shown unbound.
  */
 import { act, createElement, type ReactNode } from "react";
@@ -119,45 +119,58 @@ describe("PassPair Web NFC lifecycle", () => {
     };
   }
 
-  it("aborts the NFC scan and detaches the reading listener on tab switch and unmount", async () => {
+  /** The button whose text includes `label`. */
+  function button(container: HTMLElement, label: string) {
+    return [...container.querySelectorAll("button")].find((b) => b.textContent?.includes(label));
+  }
+
+  async function startTapping(container: HTMLElement) {
+    const start = button(container, "Start tapping");
+    expect(start).toBeDefined();
+    await act(async () => {
+      start!.click();
+      await Promise.resolve();
+    });
+  }
+
+  it("aborts the NFC scan and detaches the reading listener on Stop, on using the desk code, and on unmount", async () => {
     const view = await mountPair();
     try {
       expect(loadPassMock).toHaveBeenCalled();
 
-      const startBtn = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Start reading"));
-      expect(startBtn).toBeDefined();
-      await act(async () => {
-        startBtn!.click();
-        await Promise.resolve();
-      });
-
+      await startTapping(view.container);
       expect(instances).toHaveLength(1);
       const first = instances[0]!;
       expect(first.signal).toBeDefined();
       expect(first.signal!.aborted).toBe(false);
 
-      // Switching to the Desk code tab aborts the active NFC scan and ignores later tag reads.
-      const codeTab = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Desk code");
-      act(() => codeTab!.click());
+      // Stop reading aborts the active NFC scan and ignores later tag reads.
+      act(() => button(view.container, "Stop reading")!.click());
       expect(first.signal!.aborted).toBe(true);
       first.fireReading("04:aa:bb:cc");
       expect(bindTappedBandMock).not.toHaveBeenCalled();
 
-      // Switch back, start reading again, then unmount: must abort cleanly too.
-      const tapTab = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Tap");
-      act(() => tapTab!.click());
-      const startAgain = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Start reading"));
-      await act(async () => {
-        startAgain!.click();
-        await Promise.resolve();
-      });
+      // Moving to the desk code (both ways are on screen) aborts a scan in progress too.
+      await startTapping(view.container);
       expect(instances).toHaveLength(2);
       const second = instances[1]!;
       expect(second.signal!.aborted).toBe(false);
+      const deskCode = view.container.querySelector<HTMLInputElement>("#code");
+      expect(deskCode).not.toBeNull();
+      act(() => deskCode!.focus());
+      expect(second.signal!.aborted).toBe(true);
+      second.fireReading("04:aa:bb:cc");
+      expect(bindTappedBandMock).not.toHaveBeenCalled();
+
+      // Start reading again, then unmount: must abort cleanly too.
+      await startTapping(view.container);
+      expect(instances).toHaveLength(3);
+      const third = instances[2]!;
+      expect(third.signal!.aborted).toBe(false);
 
       view.unmount();
-      expect(second.signal!.aborted).toBe(true);
-      second.fireReading("04:dd:ee:ff");
+      expect(third.signal!.aborted).toBe(true);
+      third.fireReading("04:dd:ee:ff");
       expect(bindTappedBandMock).not.toHaveBeenCalled();
     } finally {
       view.unmount();
@@ -167,11 +180,7 @@ describe("PassPair Web NFC lifecycle", () => {
   it("handles only a single NFC tag read and aborts immediately", async () => {
     const view = await mountPair();
     try {
-      const startBtn = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Start reading"));
-      await act(async () => {
-        startBtn!.click();
-        await Promise.resolve();
-      });
+      await startTapping(view.container);
 
       const reader = instances[0]!;
       await act(async () => {

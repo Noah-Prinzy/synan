@@ -20,6 +20,12 @@
     <script>
       (function(){var d=document.documentElement,k="synan.theme",q=matchMedia("(prefers-color-scheme: light)");function a(){var c;try{c=localStorage.getItem(k)}catch(e){}var t=c==="light"||c==="dark"?c:q.matches?"light":"dark";d.setAttribute("data-theme",t);d.classList.toggle("dark",t==="dark");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f7f5f0":"#0a0a0a");m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute("content",t)}a();q.addEventListener("change",a);addEventListener("storage",function(e){if(e.key===k||e.key===null)a()})})();
     </script>
+    <!-- "Save your pass" (src/offline/install.ts): Android's offer to add the app to the home
+         screen can arrive before any app code, so it is kept here for the button to replay.
+         An install, from the button or the browser menu, is remembered under synan.pass.saved. -->
+    <script>
+      addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__synanInstall=e;dispatchEvent(new Event("synan:installable"))});addEventListener("appinstalled",function(){window.__synanInstall=null;try{var k="synan.pass.saved",r=JSON.parse(localStorage.getItem(k)||"{}")||{};if(!r.installedAt)r.installedAt=new Date().toISOString();localStorage.setItem(k,JSON.stringify(r))}catch(x){}dispatchEvent(new Event("synan:installable"));dispatchEvent(new Event("synan:pass-saved"))});
+    </script>
     <!-- The ground before any CSS arrives: no flash on a slow connection. -->
     <style>
       html,body{margin:0}html{background-color:var(--background,#0a0a0a);color-scheme:dark}
@@ -30,7 +36,7 @@
     <!-- First paint before any script: the page frame and header, drawn exactly as the app
          draws them (components/site-header.tsx). main.tsx removes it the moment the app's
          own header is on screen, in the same frame, so nothing jumps. -->
-    <div id="boot" aria-hidden="true" class="flex h-16 items-center pl-5 text-21 text-foreground md:h-18 md:px-8"><!--brand-wordmark--></div>
+    <div id="boot" aria-hidden="true" class="mx-auto flex h-16 w-full max-w-360 items-center px-4 text-21 text-foreground md:px-8 lg:px-14"><!--brand-wordmark--></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

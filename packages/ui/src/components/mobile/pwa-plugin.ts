@@ -126,8 +126,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// ignoreVary: the precache stores each file from a plain request, but the page asks for module
+// scripts with an Origin header. A server that answers "Vary: Origin" (Vite's preview, many CDNs)
+// would otherwise make every such lookup miss, and the app fail to load offline. The files are
+// content-hashed, so one response per URL is always right.
 async function fromCacheFirst(request) {
-  const hit = await caches.match(request);
+  const hit = await caches.match(request, { ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(request);
   if (response.ok && response.type === "basic") {

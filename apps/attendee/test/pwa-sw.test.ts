@@ -78,3 +78,12 @@ describe("attendee service worker scope exclusions", () => {
     }
   });
 });
+
+describe("attendee service worker offline lookups", () => {
+  it("finds a precached file whatever the request's headers, so a 'Vary: Origin' answer cannot break offline loading", () => {
+    const source = buildWorker();
+    // Every cache-first lookup of a hashed file ignores Vary (module scripts carry an Origin header).
+    expect(source).toMatch(/caches\.match\(request, \{ ignoreVary: true \}\)/);
+    expect(source).not.toMatch(/caches\.match\(request\)/);
+  });
+});

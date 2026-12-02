@@ -1,4 +1,3 @@
-import { Ambient } from "./components/ambient";
 import { lazy, Suspense, type ReactNode } from "react";
 import { Route, Routes, Navigate } from "react-router-dom";
 import { RequireSession } from "./components/require-session";
@@ -20,7 +19,7 @@ const StaffActivate = lazy(() => import("./screens/staff-activate"));
 /** Development only: every control in every state (never in a production build). */
 const DevControls = import.meta.env.DEV ? lazy(() => import("./screens/dev-controls")) : null;
 
-/** RouteFallback: the bare ground while a route's chunk loads (the field shows through); no spinner for short waits. */
+/** RouteFallback: the bare ground while a route's chunk loads; no spinner for short waits. */
 function RouteFallback() {
   return <div className="min-h-dvh" aria-busy="true" />;
 }
@@ -31,8 +30,6 @@ function Gate({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <>
-    <Ambient />
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Discover />} />
@@ -58,6 +55,5 @@ export default function App() {
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>
-    </>
   );
 }

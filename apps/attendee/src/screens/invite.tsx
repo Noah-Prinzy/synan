@@ -102,7 +102,7 @@ function InviteAside({ preview, done = false }: { preview: InvitationPreview | n
   return (
     <aside
       aria-label="About this invitation"
-      className="mx-auto mt-14 max-w-160 text-15"
+      className={`${PANEL} p-5 text-15`}
     >
       {preview ? (
         <>
@@ -480,14 +480,14 @@ function Reply({ token, session }: { token: string; session: Session | null }) {
   if (finished === "accepted") {
     const signedInAsThem = sameAddress(session?.email, sentTo);
     return (
-      <PageShell>
+      <PageShell side={<InviteAside preview={preview} done />}>
         <PageHeader label={labelFor("Accepted", preview)} title="You're in.">
           <p className="text-15 font-medium text-success">
             <RewardMoment>Invitation accepted{preview ? ` · ${preview.event.title}` : ""}</RewardMoment>
           </p>
         </PageHeader>
         <div>
-          <section className={`${PANEL} mx-auto mt-10 max-w-160 p-6 sm:p-10`} aria-labelledby="accepted-title">
+          <section className={`${PANEL} rise mt-8 max-w-160 p-5 sm:p-8`} style={{ ["--i" as string]: 1 }} aria-labelledby="accepted-title">
             <h2 id="accepted-title" className="font-display text-28 leading-tight font-medium">
               {signedInAsThem ? "Your pass is ready." : "Your pass is on its way."}
             </h2>
@@ -518,7 +518,6 @@ function Reply({ token, session }: { token: string; session: Session | null }) {
               </p>
             ) : null}
           </section>
-          <InviteAside preview={preview} done />
         </div>
       </PageShell>
     );
@@ -590,8 +589,8 @@ function Reply({ token, session }: { token: string; session: Session | null }) {
   ) : null;
 
   return (
-    <PageShell>
-      <PageHeader label={labelFor("Private invitation", preview)} title={preview ? preview.event.title : "You're invited."}>
+    <PageShell side={<InviteAside preview={preview} />}>
+      <PageHeader hero label={labelFor("Private invitation", preview)} title={preview ? preview.event.title : "You're invited."}>
         {preview ? (
           <>
             {preview.host ? `${preview.host} invited you. ` : "You're invited. "}
@@ -604,7 +603,7 @@ function Reply({ token, session }: { token: string; session: Session | null }) {
 
       <div>
         <div className="min-w-0">
-          <div className={`${PANEL} mx-auto mt-10 max-w-160 px-5 py-8 sm:p-10`}>
+          <div className={`${PANEL} rise mt-8 max-w-160 p-5 sm:p-8`} style={{ ["--i" as string]: 1 }}>
             {stage === "reply" ? (
               <>
                 <p className="text-13 font-medium text-muted-foreground">
@@ -653,7 +652,7 @@ function Reply({ token, session }: { token: string; session: Session | null }) {
 
                   {failureBlock}
 
-                  <div className="mt-2 flex flex-row-reverse flex-wrap items-center justify-between gap-3 pt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 pt-2">
                     <button type="submit" className={primaryButton}>
                       Accept
                     </button>
@@ -758,7 +757,6 @@ function Reply({ token, session }: { token: string; session: Session | null }) {
             )}
           </div>
         </div>
-        <InviteAside preview={preview} />
       </div>
     </PageShell>
   );

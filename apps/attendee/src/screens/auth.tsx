@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react
 import { emailedLinkFor, getSession, requestSignInLink, signOut, useSession, verifyToken } from "../data/auth";
 import type { VerifyOutcome } from "../data/backend";
 import { failureCopy } from "../data/failure-copy";
-import { PageHeader, PageShell, Panel } from "../components/page";
+import { PANEL, PageHeader, PageShell } from "../components/page";
 import { ActionButton, buttonClass } from "@synan/ui/components";
 import { fieldClass } from "../components/form-styles";
 import { ERROR_COPY } from "@synan/contracts/copy";
@@ -15,14 +15,20 @@ function safeNext(value: string | null): string {
 }
 
 /**
- * The calm sign-in (D-37): one statement, then a narrow centred column with the one field and
- * the one action. `head` is the screen's statement (PageHeader).
+ * Sign-in (2026-12-02 redesign): the statement and the form side by side on a computer, stacked
+ * on a phone. One field, one action, on a panel. `head` is the screen's statement (PageHeader).
  */
 function AuthLayout({ head, children }: { head: ReactNode; children?: ReactNode }) {
   return (
     <PageShell>
-      {head}
-      {children ? <div className="enter mx-auto mt-10 w-full max-w-110 md:mt-12">{children}</div> : null}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_27.5rem] lg:items-start lg:gap-14 lg:pt-4">
+        <div className="min-w-0">{head}</div>
+        {children ? (
+          <div className="rise mt-8 w-full max-w-110 lg:mt-10 lg:max-w-none" style={{ ["--i" as string]: 1 }}>
+            <div className={`${PANEL} p-5 md:p-6`}>{children}</div>
+          </div>
+        ) : null}
+      </div>
     </PageShell>
   );
 }
@@ -92,7 +98,7 @@ function SignInScreen() {
       >
         <div>
           {emailedLink ? (
-          <Panel className="mb-8">
+          <div className="mb-6 bg-surface-2 p-4">
             <p className="text-13 font-medium text-muted-foreground">
               Mock build · the link in the email
             </p>
@@ -104,9 +110,9 @@ function SignInScreen() {
                 /verify?token=syn-magic-{email.trim()}
               </Link>
             </p>
-          </Panel>
+          </div>
           ) : null}
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <ActionButton
               doneLabel="Sent again"
               action={() => requestSignInLink(email, next)}
@@ -122,14 +128,14 @@ function SignInScreen() {
               Use a different email
             </button>
           </div>
-          <p className="mt-6 text-center text-15 text-muted-foreground">Not there after a minute? Check your spam folder. Each link works once.</p>
+          <p className="mt-6 text-15 text-muted-foreground">Not there after a minute? Check your spam folder. Each link works once.</p>
         </div>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout head={<PageHeader title="Welcome back." more="Sign in with your email and we'll send you a link." />}>
+    <AuthLayout head={<PageHeader hero title="Sign in with your email." more="No password. We send a link that signs you in on this device, and your pass opens." />}>
       <div>
         <form onSubmit={handleSubmit}>
           <label htmlFor="email" className="text-15 font-medium">
@@ -168,16 +174,16 @@ function SignInScreen() {
           )}
           <button
             type="submit"
-            className={buttonClass("primary", "md", "mt-6 min-h-14 w-full text-17")}
+            className={buttonClass("primary", "md", "mt-5 min-h-13 w-full text-17")}
             disabled={state === "submitting"}
           >
             {state === "submitting" ? "Sending your link…" : "Email me a link"}
           </button>
         </form>
-        <p className="mt-6 text-center text-15 text-muted-foreground">
+        <p className="mt-5 text-15 text-muted-foreground">
           First time here?{" "}
           <Link to="/" className={quietLink}>
-            Register for an event
+            Find an event and register
           </Link>
         </p>
       </div>
@@ -246,7 +252,7 @@ function VerifyScreen() {
     return (
       <AuthLayout
         head={
-          <p role="status" className="pt-24 text-center text-15 text-muted-foreground">
+          <p role="status" className="pt-16 text-15 text-muted-foreground">
             Checking your link…
           </p>
         }

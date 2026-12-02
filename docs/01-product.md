@@ -473,6 +473,20 @@ Venues lose connectivity. A gate that cannot decide stops the queue, so the scan
   for 60 seconds, **degraded** when its link is up but a device still holds unsynced scans or its
   clock is more than 2 minutes out, and **online** otherwise. Staff phones count as gate devices.
 
+**The attendee's pass with no signal.** The doorway is often where signal fails, so the pass is
+kept on the attendee's phone. The Attendee Portal is installable and opens with no connection (its
+app shell is kept by a service worker), and the pass keeps the last pass details and the rotating
+codes it fetched ahead: 15 one-minute codes, so the code keeps working for about 15 minutes after
+the pass was last open online (O-07). The screen says plainly when it shows the offline copy and
+until what time its code works; after that it shows no code (an expired one would be refused) and
+points to the sent copy, which works once, or the desk with photo ID. After registering, and on the
+pass until it is done, the attendee is asked to save the pass on the phone: add the portal to the
+home screen (Android offers it; on an iPhone it is two taps the attendee makes), or save a picture of
+the pass details. The picture is drawn on the phone and holds the name, event, day, doors, venue and
+tier, and no entrance code: it helps the desk find the guest, and a shared copy admits no one. Each
+phone remembers that its pass is saved and stops asking. The phone app keeps the pass and its codes
+the same way.
+
 **What offline gates cannot know (D-13).** Gates that are offline cannot see each other. Until they
 sync, four things can happen that an online system would have stopped:
 

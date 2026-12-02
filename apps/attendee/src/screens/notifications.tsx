@@ -28,32 +28,26 @@ const kindLabel: Record<Notification["kind"], { glyph: string; label: string }> 
   security: { glyph: "!", label: "Safety" },
 };
 
-function NotificationRow({ notification, index, timeZone }: { notification: Notification; index: number; timeZone: string }) {
+function NotificationRow({ notification, timeZone }: { notification: Notification; timeZone: string }) {
   const unread = !notification.read;
   const kind = kindLabel[notification.kind];
   return (
-    <li
-      className={`enter grid gap-2 px-5 py-5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6 ${unread ? PANEL : ""}`}
-      style={{ ["--i" as string]: index }}
-    >
-      <div>
-        <p className="flex items-center text-13 font-medium text-muted-foreground">
-          {unread ? <span aria-hidden="true" className="mr-2 size-2 rounded-full bg-foreground" /> : null}
-          <span aria-hidden="true" className="mr-2 font-mono">
+    <li className={`-mx-3 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 px-3 py-4 sm:grid-cols-[9rem_minmax(0,1fr)] ${unread ? PANEL : ""}`}>
+      <p className="font-mono text-15 text-muted-foreground">
+        <time dateTime={notification.at}>{formatDate(notification.at, timeZone)}</time>
+      </p>
+      <div className="min-w-0">
+        <p className={`flex flex-wrap items-center gap-x-2.5 text-[1.125rem] leading-snug ${unread ? "font-semibold" : "font-medium"}`}>
+          {notification.title}
+          {unread ? <span className="bg-action px-1.5 py-0.5 font-sans text-12 font-semibold text-action-foreground">New</span> : null}
+        </p>
+        <p className="mt-1 max-w-[62ch] text-15 text-muted-foreground">{notification.body}</p>
+        <p className="mt-1.5 text-13 font-medium text-muted-foreground">
+          <span aria-hidden="true" className="mr-1.5 font-mono">
             {kind.glyph}
           </span>
           {kind.label}
         </p>
-        <p className="mt-1 font-mono text-13 text-muted-foreground">
-          <time dateTime={notification.at}>{formatDate(notification.at, timeZone)}</time>
-        </p>
-      </div>
-      <div className="min-w-0">
-        <p className="text-17 font-medium leading-snug">
-          {unread ? <span className="sr-only">Unread: </span> : null}
-          {notification.title}
-        </p>
-        <p className="mt-1 max-w-[62ch] text-15 text-muted-foreground">{notification.body}</p>
       </div>
     </li>
   );
@@ -77,9 +71,16 @@ export default function Notifications() {
   return (
     <PageShell>
       <PageHeader
-        label="From the organisers"
-        title="Updates."
-        more="We only message you when it matters."
+        title="Updates"
+        more={
+          unread > 0 ? (
+            <>
+              Messages from the organisers and the venue. <span className="font-mono">{unread}</span> new.
+            </>
+          ) : (
+            "Messages from the organisers and the venue. We only message you when it matters."
+          )
+        }
         aside={
           unread > 0 ? (
             <button
@@ -87,13 +88,11 @@ export default function Notifications() {
               onClick={() => void markAllRead()}
               className={buttonClass("secondary", "md")}
             >
-              Mark all <span className="mx-1 font-mono">{unread}</span> read
+              Mark all read
             </button>
           ) : undefined
         }
-      >
-        Changes to your pass, your sessions and the venue.
-      </PageHeader>
+      />
 
       {notifications.status === "loading" ? (
         <SkeletonCells count={2} />
@@ -106,9 +105,9 @@ export default function Notifications() {
           We'll only message you when it matters.
         </StateBlock>
       ) : (
-        <ul className="mx-auto mt-14 flex max-w-3xl flex-col gap-1">
-          {list.map((notification, index) => (
-            <NotificationRow key={notification.id} notification={notification} index={index} timeZone={timeZone} />
+        <ul className="rise mt-8 flex max-w-3xl flex-col gap-1" style={{ ["--i" as string]: 1 }}>
+          {list.map((notification) => (
+            <NotificationRow key={notification.id} notification={notification} timeZone={timeZone} />
           ))}
         </ul>
       )}

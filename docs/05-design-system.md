@@ -38,38 +38,44 @@ layout expression they are allowed.
 
 | | Attendee Portal | Admin Command | Gate Scanner |
 | --- | --- | --- | --- |
-| Character | Calm: one statement per screen, generous space; the event page alone is rich | An instrument: dense, exact | An instrument: one decision at a time |
-| Layout | A minimal top bar, one centred column, soft tonal panels; the event page opens on its picture | A full-width top bar, the figures in one strip, set as a printed report on flat paper: serif titles, ink rules under headings, hairlines between rows (D-38, §2.2). No cards, no depth | Viewfinder and one verdict panel, in ruled cells (not part of D-37) |
+| Character | Calm: left-aligned pages that lead with what is happening now, generous space | An instrument: dense, exact | An instrument: one decision at a time |
+| Layout | A top bar; on a phone a bottom bar of four places; left-aligned pages with a second column on a computer; soft tonal panels on a plain ground (§2.1) | A full-width top bar, the figures in one strip, set as a printed report on flat paper: serif titles, ink rules under headings, hairlines between rows (D-38, §2.2). No cards, no depth | Viewfinder and one verdict panel, in ruled cells (not part of D-37) |
 | Body size | 17px | 13px (14px in the top bar) | Verdict word at 96px |
-| Motion | Arrivals, the living background; pictures fading in once; the reward tick. Text never moves | Small functional motion only (D-39, §2.2): press, menus, dialogs and side panels. Live data, counts, the map and lists never move | State changes only |
+| Motion | A page's parts rise once as it opens; press and hover answer at once; the reward tick. No background; nothing moves while you read or scroll | Small functional motion only (D-39, §2.2): press, menus, dialogs and side panels. Live data, counts, the map and lists never move | State changes only |
 | Imagery | The event picture, or the designed no-photo cover | None | None |
 | Target | Mobile-first 360–430, deliberate two-column at 1024+ | 1440–1920; a phone layout below 640 | Venue-owned Android phone or tablet, one-handed |
 
 The Attendee Portal is where Synan is allowed to feel premium and less generic. Admin and Scanner
 are where it must be fast to read under pressure. Neither borrows the other's manner.
 
-### 2.1 Attendee Portal structure (D-37)
+### 2.1 Attendee Portal structure (D-37, redesigned 2026-12-02)
 
-The owner chose this structure from working mock-ups of three directions (D-37). It replaces the
-earlier ruled structure (D-19, Direction A), whose hairline frame and ruled cells made the
-screens read as confusing ("too many lines").
+The owner chose the first structure from working mock-ups of three directions (D-37); it replaced
+the earlier ruled structure (D-19, Direction A), whose hairline frame and ruled cells made the
+screens read as confusing ("too many lines"). On 2026-12-02 the owner chose a new layout for every
+attendee page from a working mock-up (`.claude/attendee-redesign.html`), with no background at all
+(§5). This is the structure as built.
 
 | Element | Where it applies |
 | --- | --- |
-| One minimal top bar: the wordmark, two words (Events, My pass), one action (Sign in, or the holder's initials). On a phone: the wordmark, the action and a menu button that opens a full-height menu of large words | Every attendee screen |
-| One centred statement in display type, its second sentence in the muted tone, and the thing the person came for right under it | Every screen but the event page |
-| Arrivals (§5), the living background, across the whole screen and calm behind every word | Every screen; on the event page, below its picture |
-| Events as pictures with their name, place and date set under them on the ground; no card frame | The showcase (A1) |
-| The event picture full width (or the designed no-photo cover), the event's name very large between sky and building, a glass card of key facts with the Register action, a small "rooms now" panel, mono capital eyebrows. The top bar lies clear over the picture and turns solid as soon as the page moves | The event page (A2) only |
-| Lists as rhythm: rows held apart by space; the current row lifted on a tonal step | Programme, agenda, updates |
-| Choices as square tonal chips; the chosen one is ink | Registration choices, filters |
-| A quiet footer of two lines of muted words | Every attendee screen |
+| A top bar on the plain ground that stays at the top: the wordmark, the four places (Events, My pass, Agenda, Updates; the current one in ink with a short accent mark under it) from a tablet up, and one action: Sign in, or the holder's initials, which open their account | Every attendee screen |
+| On a phone, a bottom bar with the same four places, each an icon and a word; the current one in ink with its icon in the accent. It replaces the old full-height menu and the separate My pass bar, so the pass is one tap from anywhere. It steps aside while the keyboard is up and is not shown on sign-in | Every screen but sign-in and its link pages |
+| Left-aligned pages: an optional line above, the title (40px; 44 to 76px on the home page, the event page, sign-in and an invitation), a muted lede, then the thing the person came for. No centred statements | Every screen |
+| A second column on a computer (1024px and wider), 400px wide, pinned beside the page as it scrolls, carrying what helps next: your next session or the way to your pass (home), the action and "Rooms now" (event page), the event you are registering for (register), "Up next" (agenda), the event you are invited to (invitation), the form (sign-in). On a phone it follows the page, or is left out where the page already says it | Home, event page, register, agenda, invitation, sign-in |
+| The main action stays on screen on a phone: it sticks to the foot of the screen just above the bottom bar (on the keyboard while typing) | Event page (Register or View your pass), the registration steps |
+| Home leads with what is on now: the event's picture or cover, "Live now" with the count inside, its name very large, place and dates, and Show my pass and Programme and rooms. When nothing is live it leads with the next event to open. Other events follow as rows (the date large in mono, the name, the place, and when in words), not a grid of cards | The home page (A1) |
+| The event page: the picture (or the designed cover, its date set large) across the column, then the status, the name very large and the facts (When, Where, You, how full). About, Programme, Where and Questions follow | The event page (A2) |
+| Lists as rows held apart by space; the row on now lifted on a tonal step and saying "On now"; room fullness in words, with an icon when it matters | Programme, agenda, updates, home |
+| Status is always an icon and a word, never colour alone: "Live now", "On now", "Nearly full", "Full", "Ready", "Registered", "Bound"; an unread update carries the word "New" and stronger type | Every screen |
+| On a computer, the account's sections as a list on the left; on a phone they stack | Account (A8) |
+| Choices as square tonal chips; the chosen one is ink | Registration choices |
+| A quiet footer: one line of muted words, Bind a wristband, Privacy and your data, and the theme choice | Every attendee screen |
 
-Type roles on this surface: mono is for data only (dates, counts, identifiers) and for the event
-page's eyebrows. Labels, navigation and buttons use the UI sans in sentence case.
+Type roles on this surface: mono is for data only (dates, counts, times, identifiers). Labels, navigation and buttons use the UI sans in sentence case.
 
 The sample site's own identity is never copied (§6), and no endless decorative motion is taken
-from any reference beyond the one field.
+from any reference. The motion method (press 100 ms, hover 150 ms, entrances 250 ms, transform and
+opacity only) was borrowed from another product's design system as method only, not its look.
 
 ### 2.2 Admin Command: Ledger (D-38)
 
@@ -140,14 +146,14 @@ Contrast in the light theme, as measured in `theme.css`:
 
 **Why the accent deepens in light.** Daybreak blue is too pale to carry text or a focus ring on a
 light ground (1.9:1). The light theme uses the identity's light accent, `#2F62D9`, the same hue,
-also for the blue in the living background. Signals keep their meanings
+Signals keep their meanings
 and deepen until text in them passes AA on the ground and on their own tints.
 
 There is one brand hue, `--brand`: Daybreak blue `#8AB4FF` (9.5:1 on the dark ground; chosen under
 D-20), deepened to `#2F62D9` in the light theme. It is an accent, never a
 large fill: focus rings and text selection, the short mark under the current section of a top
-bar, the registration stepper's progress, checked boxes, the reward tick, and the blue of the
-living background. It never fills buttons, cards or rows, never
+bar, the current place's icon in the phone's bottom bar, the registration stepper's current step,
+checked boxes and the reward tick. It never fills buttons, cards or rows, never
 sets body or link text at rest, and never carries a state — success, warning and stop keep that job. If
 the accent starts to read as decoration, remove it; the page should look monochrome at a glance and
 blue only where the interface is asking to be touched.
@@ -170,14 +176,13 @@ Further tokens, each with a dark and a light value:
 | `--destructive-on-tint` | `#FF7073` | `#911B21` | A stop word on its own faint tint: a full room, the critical alert cell |
 | `--qr-field`, `--qr-ink` | `#FFFFFF`, `#0A0A0A` | the same | The pass QR, black on white in both themes |
 | `--scrim` | black at 60% | ink at 32% | Behind dialogs and sheets |
-| `--surface` | white at 4.5% (Attendee Portal: the same tone made opaque, `#151515`) | `#FFFFFF` with soft depth | A panel or card. Opaque on the attendee side so the living background never shows through a panel |
+| `--surface` | white at 4.5% (Attendee Portal: the same tone made opaque, `#151515`) | `#FFFFFF` with soft depth | A panel or card. Opaque on the attendee side (made so while the living background ran, and kept: every measured ratio stays exact) |
 | `--surface-2`, `--surface-3` | white at 8%, 12% | ink at 5%, 8% | A tonal block (buttons, chips, segmented choices, the avatar), and the same under the pointer |
 | `--solid` | `#161616` | `#FFFFFF` | Opaque: menus, dialogs, sheets, the solid top bar |
 | `--depth`, `--depth-pop` | none; a deep shadow | soft shadows | The depth under a light panel; under a menu or dialog |
 | `--field`, `--field-hover` | white at 6%, 9% | ink at 5%, 8% | A text field, select or text area |
 | `--field-edge` | `#767676` | `#77736B` | The 2px edge along a field's foot and round a checkbox (§5) |
 | `--glass`, `--glass-ink`, `--glass-ink-2` | ground at 80%, `#F6F5F2`, `#DDDCD7` | ground at 84%, `#121110`, `#45423C` | Frosted ground over an event picture, and the words on it |
-| `--bg-motion` | 1 | 1 | How fast Arrivals moves: 1 gentle, 0.5 calm, 1.7 lively, 0 still |
 | `--focus-width` | 2px | 2px | The square focus ring |
 | `--hatch-step` | 3px | 3px | Pitch of the hatching on a room's stop cap |
 | `--sheen`, `--scrollbar`, `--check-tick` | | | A faint highlight, scrollbar colour, and the checkbox tick drawn in the ground colour |
@@ -185,7 +190,7 @@ Further tokens, each with a dark and a light value:
 
 **Attendee Portal muted text (contrast pass, 2026-12-02).** The Attendee Portal sets its muted
 words darker in light and lighter in dark, in `apps/attendee/src/index.css`, so they reach 7:1 on
-the ground and on every tonal step, over the living background: dark `#B3B3B3` (9.4:1 on the ground,
+the ground and on every tonal step: dark `#B3B3B3` (9.4:1 on the ground,
 8.0:1 on a chip), light `#48443E` (8.9:1 on the ground, 8.0:1 on a chip). The Admin Command and the
 Gate Scanner keep the values in the table above. — Axel
 
@@ -289,39 +294,27 @@ every screen follows them without restating them.
 
 | Use | Duration | Easing |
 | --- | --- | --- |
-| State change (hover, focus, toggle) | 120 ms | `cubic-bezier(.2,0,0,1)` |
+| State change (hover, focus, toggle) | 120 ms (Attendee Portal: hover 150 ms) | `cubic-bezier(.2,0,0,1)` |
+| Press (Attendee Portal: the bottom bar, rows) | 100 ms: scale to 0.97, or a deeper tone | `cubic-bezier(.2,0,0,1)` |
 | Panels, sheets, drawers | 180 ms | `cubic-bezier(.2,0,0,1)` |
-| Attendee entrance and stagger | up to 240 ms | `cubic-bezier(.2,0,0,1)` |
+| Attendee entrance: a page's parts rise 12px and fade in, once, 60 ms apart (`rise`, `apps/attendee/src/index.css`) | 250 ms | `cubic-bezier(.2,0,0,1)` (ease-out) |
+
+On the Attendee Portal, motion is transform and opacity only; rows in a list never get their own
+entrance, so nothing moves while you scroll; under reduced motion nothing moves at all and the page
+simply appears.
 
 - Live data interpolates on `requestAnimationFrame` and never animates through a CSS transition on
   the same property ([02 §9](02-architecture.md)).
 - Bars grow with `transform: scaleX`, never `width`.
-- No infinite decorative animation, with one exception: the Attendee Portal's living background,
-  **Arrivals** (D-37, chosen by the owner). An evening festival ground drawn entirely in small
-  monospace glyphs (`. ' : - ~ ; + = c o t x s % e a # 8 S X @ &`, light to dense) across the
-  whole screen, edge to edge at every size: a line of hills and houses at about a third of the
-  height, tents with flags, strings of festoon lights across the top, and people walking in lanes
-  toward and away from you, nearer lanes larger, some with children, bags, umbrellas or a
-  wristband that glints in Daybreak blue; now and then someone stops and waves, and someone waves
-  when the pointer passes. Ink glyphs at up to 70% (dark) or 60% (light) opacity, the accent for
-  the wristbands and some of the lights.
-  - **Behind the words.** Arrivals reads where every run of the page's text is, and every field,
-    button and picture (the pass's code card among them), after a resize, a scroll or a change in
-    the page, and draws at a tenth of its strength there (5% behind pictures) with a soft edge.
-    Measured over the moving scene, the weakest text on any attendee screen keeps 4.5:1 against
-    the brightest 5% of the background behind it, in both themes (§3; numbers in the rollout's
-    check).
-  - **Cost and guards.** One canvas, one glyph per cell drawn from a prepared atlas, and only the
-    cells that changed are redrawn. At most 15 frames a second, asked for by a timer, so nothing
-    runs between frames (an idle frame loop made the browser prepare a frame on every screen
-    refresh). Paused while the tab is hidden or the layer is off screen; one still frame under
-    reduced motion. It loads after the page has painted, in its own chunk, so no screen waits for
-    it and the pass screen's size budget does not carry it. Speed is `--bg-motion`.
-  - **Where it lives.** `packages/ui/src/theme/arrivals.ts` is the artist's drawing code, kept
-    whole so a new version can replace it; `living.tsx` wires it to the app (theme colours, speed,
-    calm behind text); `LivingBackground` in the theme module is the slot that loads it.
-  Admin Command and the Gate Scanner have none. Admin Command has no animation at all: state
-  changes are instant and a check appears already drawn.
+- No infinite decorative animation, and no background animation anywhere. The Attendee Portal
+  had a living background, **Arrivals** (a festival crowd drawn from small glyphs walking across
+  the whole screen, D-37). On 2026-12-02 the owner chose **no background at all** ("cleaner,
+  simpler and more efficient"), after rejecting, in turn, a field of dots, thin drifting curves, a
+  soft gradient, Arrivals itself, and in the last mock-up three more: stage light (sweeping beams),
+  wristbands (slow woven bands) and gate wave (square tiles filling from the gates). Arrivals' code
+  (`packages/ui/src/theme/arrivals.ts` and `living.tsx`, the `LivingBackground` slot, and the
+  `--bg-motion`, `--field-dot` and `--field-tint` tokens) was removed with it. Admin Command has no
+  animation at all: state changes are instant and a check appears already drawn.
 - No animation while the tab is hidden.
 - **Motion is spent on feedback, not atmosphere (D-22).** The interface is still by default. Every
   press is acknowledged within one frame. A button that starts work shows progress in place, then
@@ -333,9 +326,8 @@ every screen follows them without restating them.
   link hover all use the accent, the same way
   everywhere, so blue comes to mean "I can act here" or "I just acted". It is never a large
   fill and never a state colour.
-- **The background carries a touch of blue (D-22).** On the Attendee Portal, Arrivals carries the
-  accent in the wristbands and some of the lights. It is atmosphere, not a coloured surface, and never
-  strong enough to affect text contrast. Admin Command's ground is plain.
+- **The ground is plain (2026-12-02).** No surface carries a background picture or animation; the
+  accent appears only where the interface asks to be touched.
 - **A disabled button is a quiet tonal block with muted words**, never a grey ink block and never
   an outline. The filled action loses its ink; quiet and danger buttons fade to half strength. A
   disabled button never reacts to the pointer.
@@ -476,9 +468,8 @@ and `ActionButton` are shared by all three apps, so a control looks and behaves 
 everywhere (§7).
 
 **The theme module** (`packages/ui/src/theme`) is what the apps read and write for the theme
-choice: the stored choice, the resolved theme, a `useTheme` hook, the `ThemeSwitch` control, and
-`LivingBackground`, which loads Arrivals, the Attendee Portal's living background (§5), after the
-page has painted. It keeps in step with the small first-paint script in each app's page (§3).
+choice: the stored choice, the resolved theme, a `useTheme` hook and the `ThemeSwitch` control. It
+keeps in step with the small first-paint script in each app's page (§3).
 
 **One theme file.** `packages/ui/src/styles/theme.css` is the only place a palette value is
 declared, for both themes: dark under `:root`, light under `:root[data-theme="light"]`. All three

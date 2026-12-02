@@ -3,10 +3,10 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, useSearchParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { COLUMN, PANEL, PageShell } from "../components/page";
+import { Icon, type IconName } from "../components/icons";
 import { ErrorState, SkeletonCells } from "../components/states";
 import { useOnline } from "../components/use-online";
 import {
-  currentCode,
   emailPassCopy,
   getCodes,
   initialCodes,
@@ -22,22 +22,29 @@ import {
 } from "../data/pass";
 import { formatDay, formatTime } from "../data/format";
 import { useNow } from "../data/live";
-import { ActionButton, Badge, DrawnCheck, buttonClass, type BadgeTone } from "@synan/ui/components";
+import { codeState, type CodeState } from "../offline/codes";
+import { ActionButton, DrawnCheck, buttonClass } from "@synan/ui/components";
 import { useDevicePreference, useWakeLock } from "@synan/ui/mobile";
 
 /** Real API only, and rare: someone signed in with no pass issued. */
 const NoPass = lazy(() => import("./no-pass"));
+/** The save prompt and its picture-maker load after the code: they never hold up the pass (docs/02 §9 budget). */
+const SavePassPrompt = lazy(() => import("../offline/save-pass").then((module) => ({ default: module.SavePassPrompt })));
 
-const toneFor: Record<CredentialState, BadgeTone> = {
-  READY: "success",
-  "NOT YET BOUND": "neutral",
-  "UNDER REVIEW": "warning",
-  REVOKED: "destructive",
-  REPLACED: "neutral",
+/**
+ * The state as a word and a sign, never colour alone (approved layout, 2026-12-02). The
+ * credential state itself is also shown verbatim beside it (docs/06 A4).
+ */
+const statusFor: Record<CredentialState, { words: string; icon: IconName; tone: string }> = {
+  READY: { words: "Ready for the gate", icon: "check", tone: "text-success" },
+  "NOT YET BOUND": { words: "Ready for the entrance", icon: "check", tone: "text-success" },
+  "UNDER REVIEW": { words: "On hold", icon: "warn", tone: "text-warning" },
+  REVOKED: { words: "Cancelled", icon: "stop", tone: "text-destructive" },
+  REPLACED: { words: "Replaced", icon: "band", tone: "text-muted-foreground" },
 };
 
 const descriptionFor: Record<CredentialState, string> = {
-  READY: "Your wristband is your key inside the venue. Tap it at every door.",
+  READY: "Your wristband is your key inside the venue. Tap it at every door. The code is for the entrance and the desk.",
   "NOT YET BOUND": "Show this at the desk when you arrive to collect your wristband.",
   "UNDER REVIEW":
     "Your pass is on hold while staff check a recent scan. Go to the nearest desk; doors will not open for this pass until it is cleared.",
@@ -45,22 +52,12 @@ const descriptionFor: Record<CredentialState, string> = {
   REPLACED: "This pass was replaced. Your access now lives on the wristband issued at the desk.",
 };
 
-/** The screen's one statement (D-37): who it is for, then what to do with it, muted. */
-function statementFor(pass: Pass): [string, string] {
-  const first = pass.holder.split(/\s+/)[0] || pass.holder;
-  if (pass.state === "UNDER REVIEW") return ["Your pass is on hold.", "Go to the nearest desk."];
-  if (pass.state === "REVOKED") return ["This pass was cancelled.", "Ask at the desk for a replacement."];
-  if (pass.state === "REPLACED") return ["This pass was replaced.", "Your wristband is your key now."];
-  if (pass.state === "READY" && pass.band) return [`Your pass, ${first}.`, "Your wristband opens every door."];
-  return [`Your pass, ${first}.`, descriptionFor["NOT YET BOUND"]];
-}
-
 /**
- * The rotating signed codes (D-05, D-12). A batch covers the next 15 minutes, so the
- * QR keeps rotating offline; it is refreshed while online when fewer than five remain.
- * Against the real API the first batch may still be on its way (`waiting`).
+ * The rotating signed codes (D-05, D-12). A batch covers the next 15 minutes and is kept on the
+ * device, so the QR keeps rotating offline until it runs out; it is refreshed while online when
+ * fewer than five remain. Against the real API the first batch may still be on its way.
  */
-function useRotatingCode(online: boolean) {
+function useRotatingCode(online: boolean): { state: CodeState; now: number; ttlMs: number; waiting: boolean } {
   const now = useNow();
   const [batch, setBatch] = useState<PortalCodeBatch | null>(() => initialCodes());
   const [failed, setFailed] = useState(false);
@@ -84,10 +81,12 @@ function useRotatingCode(online: boolean) {
     };
   }, [online, remaining]);
 
-  const code = batch ? currentCode(batch, now) : null;
-  const ttlMs = (batch?.rotate_every_s ?? 60) * 1000;
-  const leftMs = code ? Date.parse(code.expires_at) - now : 0;
-  return { code, leftMs, ttlMs, exhausted: code === null, waiting: batch === null && online && !failed };
+  return {
+    state: codeState(batch, now),
+    now,
+    ttlMs: (batch?.rotate_every_s ?? 60) * 1000,
+    waiting: batch === null && online && !failed,
+  };
 }
 
 function prefersReducedMotion(): boolean {
@@ -130,7 +129,7 @@ function NextCodeRule({ leftMs, ttlMs, codeKey }: { leftMs: number; ttlMs: numbe
 function CheckedIn({ at, timezone }: { at: string; timezone: string }) {
   const sameDay = formatDay(at, timezone) === formatDay(new Date().toISOString(), timezone);
   return (
-    <p className="-mt-3 flex items-center gap-2 text-15 text-muted-foreground">
+    <p className="mt-3 flex items-center gap-2 text-15 text-muted-foreground">
       <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
       <span>
         Checked in {sameDay ? null : <>{formatDay(at, timezone)} </>}at <span className="font-mono text-foreground">{formatTime(at, timezone)}</span>
@@ -139,51 +138,62 @@ function CheckedIn({ at, timezone }: { at: string; timezone: string }) {
   );
 }
 
-/** The holder and tier, under the code. */
-function Holder({ pass }: { pass: Pass }) {
+/** The code's card: opaque white in both themes (the QR is black on white, always), so the field never shows through. */
+const codeCard = "w-full bg-qr-field p-5 text-qr-ink shadow-depth";
+const codeColumn = "mx-auto w-full max-w-88 md:mx-0 md:w-80 short-landscape:max-w-[min(20rem,calc(100dvh-8rem))]";
+
+/**
+ * Under the card, plainly: how long the pass works with no connection, and whether this is the
+ * copy kept on the phone (docs/06 A4).
+ */
+function OfflineLine({ online, until, timezone }: { online: boolean; until: number; timezone: string }) {
+  const time = <span className="font-mono">{formatTime(new Date(until).toISOString(), timezone)}</span>;
   return (
-    <div className="mt-5 flex w-full items-center justify-between gap-4">
-      <p className="min-w-0 font-display text-21 leading-tight font-medium wrap-break-word sm:text-28">{pass.holder}</p>
-      <p className="shrink-0 bg-qr-ink/6 px-2.5 py-1.5 text-13 font-medium">{tierLabel[pass.tier]}</p>
-    </div>
+    <p role="status" className="mt-3 flex items-start gap-2 text-15">
+      <span aria-hidden="true" className={`mt-2 inline-block size-2 shrink-0 rounded-full ${online ? "bg-success" : "bg-warning"}`} />
+      {online ? (
+        <span className="text-muted-foreground">Kept on this phone: works with no signal until {time}.</span>
+      ) : (
+        <span>
+          <span className="font-medium">Offline copy.</span>{" "}
+          <span className="text-muted-foreground">The code works at the gate until {time}.</span>
+        </span>
+      )}
+    </p>
   );
 }
 
-/** The code's card: opaque white in both themes (the QR is black on white, always), so the field never shows through. */
-const codeCard = "w-full bg-qr-field p-5 text-qr-ink shadow-depth sm:p-7";
-const codeSize = "w-full short-landscape:max-w-[min(18.75rem,calc(100dvh-11rem))]";
-
 function QrBlock({ pass, online }: { pass: Pass; online: boolean }) {
-  const { code, leftMs, ttlMs, exhausted, waiting } = useRotatingCode(online);
+  const { state, now, ttlMs, waiting } = useRotatingCode(online);
 
   if (waiting) {
     // The first codes are on their way: the empty card holds the QR's place.
     return (
       <div aria-busy="true" className={codeCard}>
-        <div className={`aspect-square ${codeSize}`} />
-        <Holder pass={pass} />
+        <div className="aspect-square w-full" />
       </div>
     );
   }
 
-  if (exhausted || !code) {
+  if (state.kind !== "live") {
     return (
-      <div role="status" className={`${PANEL} flex w-full flex-col items-center gap-3 px-6 py-12 text-center`}>
-        <p className="text-17 font-medium text-warning">
-          <span aria-hidden="true" className="mr-2 font-mono">!</span>
+      <div role="status" className={`${PANEL} flex w-full flex-col gap-3 px-6 py-10`}>
+        <p className="flex items-center gap-2 text-17 font-medium text-warning">
+          <Icon name="warn" size={20} />
           Your pass needs a connection
         </p>
-        <p className="max-w-md text-15 leading-relaxed text-muted-foreground">
-          This phone has been offline too long to show a fresh code. Show the emailed copy at the
-          entrance, or go to the desk with photo ID.
+        <p className="text-15 leading-relaxed text-muted-foreground">
+          This phone has been offline too long to show a fresh code. Connect for a moment and the code comes back.
+          Until then, show the emailed copy at the entrance (it works once), or go to the desk with photo ID.
         </p>
       </div>
     );
   }
 
+  const { code, goodUntilMs } = state;
   return (
-    <div className={codeCard}>
-      <div className={codeSize}>
+    <div>
+      <div className={codeCard}>
         <QRCodeSVG
           key={code.code}
           value={code.code}
@@ -197,46 +207,56 @@ function QrBlock({ pass, online }: { pass: Pass; online: boolean }) {
           title={`Arrival code for ${pass.holder}`}
           role="img"
         />
+        <NextCodeRule leftMs={Date.parse(code.expires_at) - now} ttlMs={ttlMs} codeKey={code.code} />
       </div>
-      <Holder pass={pass} />
-      <NextCodeRule leftMs={leftMs} ttlMs={ttlMs} codeKey={code.code} />
+      <OfflineLine online={online} until={goodUntilMs} timezone={pass.event.timezone} />
     </div>
   );
 }
 
-function BandRow({ band, bandLost, nearestDesk }: { band: Pass["band"]; bandLost: boolean; nearestDesk: string }) {
+/** A stopped pass: the panel stands where the code would. */
+function Stopped({ pass, liveChange }: { pass: Pass; liveChange: boolean }) {
+  const state = pass.state;
+  const tone = state === "REVOKED" ? "text-destructive" : state === "UNDER REVIEW" ? "text-warning" : "text-muted-foreground";
   return (
-    <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <p className="min-w-0 flex-1 text-15">
-        <span className="sr-only">Wristband: </span>
-        {band ? (
-          <>
-            <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-success" />
-            <span className="font-medium">Bound</span> <span className="font-mono text-muted-foreground">{band.hint}</span>
-          </>
-        ) : bandLost ? (
-          <>
-            <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-warning" />
-            <span className="font-medium">Reported lost</span>
-            <span className="text-muted-foreground"> — it no longer opens doors. Collect a new one at {nearestDesk}</span>
-          </>
-        ) : (
-          <>
-            <span className="font-medium">Not bound yet</span>
-            <span className="text-muted-foreground"> — collect it at {nearestDesk}</span>
-          </>
-        )}
+    <div role="status" className={`${PANEL} flex w-full flex-col gap-3 px-6 py-10`}>
+      <p className={`flex items-center gap-2 text-21 font-medium ${tone}`}>
+        <Icon name={statusFor[state].icon} size={22} />
+        {state === "REVOKED" && liveChange ? "Revoked just now" : state === "UNDER REVIEW" ? "On hold" : state === "REVOKED" ? "Revoked" : "Replaced"}
       </p>
-      {!band ? (
-        <Link to="/pass/pair" className={buttonClass("secondary", "sm", "shrink-0")}>
-          {bandLost ? "Bind a new band" : "Bind a band"}
-        </Link>
-      ) : null}
+      <p className="text-15 leading-relaxed">{descriptionFor[state]}</p>
+      {state !== "REPLACED" ? <p className="text-15 text-muted-foreground">{pass.nearestDesk}</p> : null}
     </div>
   );
 }
 
-const tonal = "min-h-12 w-full px-3 text-15";
+function BandValue({ pass }: { pass: Pass }) {
+  if (pass.band) {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-medium text-success">
+        <Icon name="band" size={18} />
+        Bound · ends <span className="font-mono">{pass.band.hint}</span>
+      </span>
+    );
+  }
+  if (pass.bandLost) {
+    return (
+      <span>
+        <span className="inline-flex items-center gap-1.5 font-medium text-warning">
+          <Icon name="warn" size={18} />
+          Reported lost
+        </span>
+        <span className="text-muted-foreground"> — it no longer opens doors. Collect a new one at {pass.nearestDesk}</span>
+      </span>
+    );
+  }
+  return (
+    <span>
+      <span className="font-medium">Not bound yet</span>
+      <span className="text-muted-foreground"> — collect it at {pass.nearestDesk}</span>
+    </span>
+  );
+}
 
 /**
  * "Keep screen on" (docs/06 A4): a toggle, remembered on this device. The lock is taken
@@ -252,7 +272,7 @@ function KeepScreenOn({ onNotice }: { onNotice: (message: string) => void }) {
     if (state === "failed") onNotice("Couldn't keep the screen on. Your phone may be in battery saver.");
   }, [wanted, state, onNotice]);
   return (
-    <button type="button" aria-pressed={wanted} onClick={() => setWanted(!wanted)} className={buttonClass("secondary", "md", tonal)}>
+    <button type="button" aria-pressed={wanted} onClick={() => setWanted(!wanted)} className={buttonClass("secondary", "md")}>
       {on ? <DrawnCheck className="text-brand" /> : null}
       {on ? "Screen stays on" : "Keep screen on"}
     </button>
@@ -260,9 +280,9 @@ function KeepScreenOn({ onNotice }: { onNotice: (message: string) => void }) {
 }
 
 /**
- * The pass (D-37): the statement, the code on its own opaque card with the holder and tier, then
- * the wristband and two quiet actions. Once a band is bound the band leads and the code folds
- * beneath it as the arrival code.
+ * The pass, in the approved layout (2026-12-02): the code first and biggest on its white card,
+ * then who, what and where; status as a word and a sign; the wristband in the same view. On a
+ * computer the code and the details stand side by side.
  */
 export function PassTicket({
   pass,
@@ -270,6 +290,7 @@ export function PassTicket({
   liveChange = false,
   onNotice,
   before,
+  after,
   checkedInAt = null,
 }: {
   pass: Pass;
@@ -278,106 +299,86 @@ export function PassTicket({
   online?: boolean;
   liveChange?: boolean;
   onNotice?: (message: string) => void;
-  /** Above the code: the switch between several passes. */
+  /** Above everything: the switch between several passes. */
   before?: ReactNode;
+  /** Under the details: the "Save your pass" prompt. */
+  after?: ReactNode;
 }) {
-  const [qrOpen, setQrOpen] = useState(false);
   const usable = pass.state === "READY" || pass.state === "NOT YET BOUND";
-  const bandFirst = pass.state === "READY" && pass.band !== null;
   const notify = (message: string) => onNotice?.(message);
-  const [title, more] = statementFor(pass);
-  const band = <BandRow band={pass.band} bandLost={pass.bandLost} nearestDesk={pass.nearestDesk} />;
-
-  // Keyed by event: a different pass (several held) starts from its own codes.
-  const qr = <QrBlock key={pass.eventId} pass={pass} online={online} />;
+  const status = statusFor[pass.state];
+  const { event } = pass;
 
   return (
-    <article aria-label={`Pass for ${pass.event.title}`} className="mx-auto flex w-full max-w-200 flex-col items-center gap-6">
-      <p className="eyebrow flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center">
-        <Badge tone={toneFor[pass.state]} dot>
-          {pass.state}
-        </Badge>
-        <span>
-          {pass.event.title}
-          {pass.event.startsAt ? (
+    <article
+      aria-label={`Pass for ${event.title}`}
+      className="grid w-full gap-8 md:grid-cols-[auto_minmax(0,1fr)] md:items-start md:gap-14"
+    >
+      {before ? <div className="md:col-span-2">{before}</div> : null}
+
+      <div className={codeColumn}>
+        {usable ? <QrBlock key={pass.eventId} pass={pass} online={online} /> : <Stopped pass={pass} liveChange={liveChange} />}
+      </div>
+
+      <div className="min-w-0">
+        <p className={`flex flex-wrap items-center gap-x-2 text-15 font-medium ${status.tone}`}>
+          <Icon name={status.icon} size={18} />
+          <span>{status.words}</span>
+          <span className="font-mono text-13 text-muted-foreground">{pass.state}</span>
+        </p>
+        <h1 className="mt-2 font-display text-40 leading-[1.05] font-medium tracking-tight wrap-break-word md:text-56">{pass.holder}</h1>
+        <p className="mt-2 text-17 text-muted-foreground">
+          {tierLabel[pass.tier]} · {event.title}
+        </p>
+        {checkedInAt ? <CheckedIn at={checkedInAt} timezone={event.timezone} /> : null}
+
+        <dl className="mt-6 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-15">
+          {event.startsAt ? (
             <>
-              {" · "}
-              <span className="font-mono">{formatDay(pass.event.startsAt, pass.event.timezone)}</span> · doors{" "}
-              <span className="font-mono">{formatTime(pass.event.startsAt, pass.event.timezone)}</span>
+              <dt className="text-muted-foreground">Day</dt>
+              <dd className="font-mono">{formatDay(event.startsAt, event.timezone)}</dd>
+              <dt className="text-muted-foreground">Doors</dt>
+              <dd className="font-mono">{formatTime(event.startsAt, event.timezone)}</dd>
             </>
           ) : null}
-        </span>
-      </p>
-      <h1 className="type-statement -mt-2 max-w-[14em] text-center max-md:text-28 short-landscape:sr-only">
-        {title} <span className="text-muted-foreground">{more}</span>
-      </h1>
-      {checkedInAt ? <CheckedIn at={checkedInAt} timezone={pass.event.timezone} /> : null}
-
-      <div className="flex w-full max-w-110 flex-col items-center gap-6">
-      {before}
-
-      {pass.state === "REVOKED" || pass.state === "REPLACED" || pass.state === "UNDER REVIEW" ? (
-        <div role="status" className={`${PANEL} flex w-full flex-col items-center gap-3 px-6 py-12 text-center`}>
-          <p
-            className={`text-21 font-medium ${
-              pass.state === "REVOKED" ? "text-destructive" : pass.state === "UNDER REVIEW" ? "text-warning" : "text-muted-foreground"
-            }`}
-          >
-            <span aria-hidden="true" className="mr-2 font-mono">
-              {pass.state === "REVOKED" ? "✕" : pass.state === "UNDER REVIEW" ? "!" : "·"}
-            </span>
-            {pass.state === "REVOKED" && liveChange ? "Revoked just now" : pass.state === "UNDER REVIEW" ? "On hold" : pass.state === "REVOKED" ? "Revoked" : "Replaced"}
-          </p>
-          <p className="max-w-md text-15 leading-relaxed">{descriptionFor[pass.state]}</p>
-          {pass.state !== "REPLACED" ? <p className="text-15 text-muted-foreground">{pass.nearestDesk}</p> : null}
-        </div>
-      ) : bandFirst ? (
-        <>
-          <div className={`${PANEL} w-full p-5`}>
-            {band}
-            <p className="mt-3 text-15 text-muted-foreground">{descriptionFor.READY}</p>
-          </div>
-          <button
-            type="button"
-            aria-expanded={qrOpen}
-            aria-controls="arrival-qr"
-            onClick={() => setQrOpen((open) => !open)}
-            className={buttonClass("secondary", "md", "w-full")}
-          >
-            <span className="flex w-full items-center justify-between gap-4">
-              Arrival code, for the entrance and desk
-              <span aria-hidden="true" className="font-mono">{qrOpen ? "−" : "+"}</span>
-            </span>
-          </button>
-          {qrOpen ? (
-            <div id="arrival-qr" className="fade-in w-full">
-              {qr}
-            </div>
+          {event.venue ? (
+            <>
+              <dt className="text-muted-foreground">Venue</dt>
+              <dd>{event.venue}</dd>
+            </>
           ) : null}
-        </>
-      ) : (
-        qr
-      )}
+          <dt className="text-muted-foreground">Wristband</dt>
+          <dd>
+            <BandValue pass={pass} />
+          </dd>
+        </dl>
 
-      {!bandFirst ? band : null}
+        {usable ? <p className="mt-5 max-w-[52ch] text-15 text-muted-foreground">{descriptionFor[pass.band ? "READY" : "NOT YET BOUND"]}</p> : null}
 
-      {usable ? (
-        <div className="grid w-full grid-cols-2 gap-2">
-          <ActionButton
-            variant="quiet"
-            doneLabel="Sent to your email"
-            failedLabel="Couldn't send. Try again"
-            action={async () => {
-              await emailPassCopy();
-              notify("A copy is in your inbox. The emailed code works once, at the first entrance where it's scanned.");
-            }}
-            className={tonal}
-          >
-            Email me a copy
-          </ActionButton>
-          <KeepScreenOn onNotice={notify} />
-        </div>
-      ) : null}
+        {usable ? (
+          <div className="mt-6 flex flex-wrap gap-2">
+            {!pass.band ? (
+              <Link to="/pass/pair" className={buttonClass("secondary", "md")}>
+                {pass.bandLost ? "Bind a new band" : "Bind a band"}
+              </Link>
+            ) : null}
+            <ActionButton
+              variant="quiet"
+              doneLabel="Sent to your email"
+              failedLabel="Couldn't send. Try again"
+              action={async () => {
+                await emailPassCopy();
+                notify("A copy is in your inbox. The emailed code works once, at the first entrance where it's scanned.");
+              }}
+              className="min-h-12 px-5 text-15"
+            >
+              Email me a copy
+            </ActionButton>
+            <KeepScreenOn onNotice={notify} />
+          </div>
+        ) : null}
+
+        {after}
       </div>
     </article>
   );
@@ -396,7 +397,7 @@ function PassSwitch({ choices, current, onSelect }: { choices: PassChoice[]; cur
           type="button"
           aria-pressed={choice.eventId === current}
           onClick={() => onSelect(choice.eventId)}
-          className="flex min-h-12 min-w-36 flex-1 flex-col items-start justify-center px-3.5 py-2 text-left transition-colors duration-120 ease-standard not-aria-pressed:bg-surface-2 not-aria-pressed:hover:bg-surface-3 aria-pressed:bg-action aria-pressed:text-action-foreground motion-reduce:transition-none"
+          className="flex min-h-12 max-w-72 min-w-36 flex-1 flex-col items-start justify-center px-3.5 py-2 text-left transition-colors duration-120 ease-standard not-aria-pressed:bg-surface-2 not-aria-pressed:hover:bg-surface-3 aria-pressed:bg-action aria-pressed:text-action-foreground motion-reduce:transition-none"
         >
           <span className="w-full truncate text-15 font-medium">{choice.title}</span>
           {choice.startsAt ? <span className="font-mono text-13 opacity-70">{formatDay(choice.startsAt, choice.timezone)}</span> : null}
@@ -446,7 +447,7 @@ export default function Pass() {
     return (
       <PageShell bleed>
         <h1 className="sr-only">My pass</h1>
-        {passSwitch ? <div className={`${COLUMN} max-w-120 pt-8`}>{passSwitch}</div> : null}
+        {passSwitch ? <div className={`${COLUMN} pt-8`}>{passSwitch}</div> : null}
         {resource.status === "loading" ? (
           <SkeletonCells count={1} />
         ) : resource.status === "none" ? (
@@ -459,6 +460,8 @@ export default function Pass() {
       </PageShell>
     );
   }
+
+  const usable = pass.state === "READY" || pass.state === "NOT YET BOUND";
 
   return (
     <PageShell>
@@ -474,17 +477,20 @@ export default function Pass() {
             onNotice={showNotice}
             before={passSwitch}
             checkedInAt={choices.find((choice) => choice.eventId === pass.eventId)?.checkedInAt ?? null}
+            after={
+              <>
+                <p role="status" className="mt-3 min-h-5 text-15 text-muted-foreground">
+                  {notice}
+                </p>
+                {usable ? (
+                  <Suspense fallback={null}>
+                    <SavePassPrompt pass={pass} className="mt-6" />
+                  </Suspense>
+                ) : null}
+              </>
+            }
           />
         </div>
-        <p role="status" className="mx-auto mt-3 min-h-5 w-full max-w-110 text-center text-15 text-muted-foreground">
-          {notice}
-        </p>
-        {!online ? (
-          <p className="mx-auto mt-2 flex w-full max-w-110 items-center justify-center gap-2 text-15">
-            <span className="size-2 rounded-full bg-warning" aria-hidden />
-            Offline — your pass still works.
-          </p>
-        ) : null}
       </div>
     </PageShell>
   );

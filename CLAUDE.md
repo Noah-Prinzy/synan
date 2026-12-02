@@ -124,10 +124,10 @@ staff screen, and shift editing. Pushes go to both repositories: `origin`
 The owner confirmed the design from mock-ups and it is now in the real apps: the calm direction for
 the Attendee Portal, the event page in the richer showcase style, the instrument direction for the
 Admin Command (a top bar replaces the side rail), square corners, no ruled lines, fields with a 2px
-foot edge. The attendee background is "Arrivals", chosen by the owner from a lab of ideas: a
-festival crowd drawn from small glyphs that walks across the whole screen (`packages/ui/src/theme/`).
-The owner rejected, in turn, a field of dots, thin drifting curves, and a soft gradient: they want a
-background that fills the whole screen with visible, gentle life. The admin has only small functional motion
+foot edge. On 2026-12-02 the owner dropped every animated background (Arrivals included) for a
+plain one, "cleaner, simpler and more efficient", and approved a new attendee layout (D-40,
+`docs/05-design-system.md` §2.1): left-reading pages, a top bar on computers and a bottom bar on
+phones, events as rows, status as icon plus word. The admin has only small functional motion
 (D-39: presses, menus, dialogs, side panels; never live data) and the Gate Scanner's look is unchanged.
 
 On 2026-12-02 the owner chose a new look for the Admin Command from three mock-ups: "Ledger"
@@ -135,11 +135,11 @@ On 2026-12-02 the owner chose a new look for the Admin Command from three mock-u
 (Fraunces), flat paper, an ink rule under each section heading, hairlines between table rows.
 Admin only. — Axel
 
-Open on the design: Arrivals is heavier than a plain background (the artist measured roughly 10% of
-main-thread time at phone size and 25–30% at desktop size in a test browser; it now runs at 12
-frames a second on a computer and 10 on a phone and steps down when painting is slow). Measure it on
-a real mid-range phone before launch, and make sure typing, scrolling and the pass screen never
-feel slow. `docs/05-design-system.md` and `docs/06-screens.md` describe the design as built.
+The pass now works with no connection for about 15 minutes (the codes already on the phone), and
+registering ends with a prompt to save the pass (home screen, or a picture that holds no code).
+Waiting on the owner: whether the phone should keep codes for longer (O-07) and whether the saved
+picture should carry the emailed single-use code; both are server changes. `docs/05-design-system.md`
+and `docs/06-screens.md` describe the design as built. — Axel
 
 **Next (roadmap step 5.2, "Many organisers")**
 
