@@ -1,16 +1,17 @@
 /**
  * D5 step 3 · Access rules (P-04): which tier may enter which room, as the TierMatrix over the
  * rooms chosen in step 2. A room with no rules yet starts from a common setup (VIP and Ordinary
- * permitted; Invitation and Public denied) that the user then adjusts; the aside lists what
- * differs from the saved rules. Saved with the draft on Continue.
+ * permitted; Invitation and Public denied) that the user then adjusts. Beside it, a plain-words
+ * summary per ticket type ("VIP guests may enter 4 of 6 rooms: …") and what differs from the
+ * saved rules. Saved with the draft on Continue.
  */
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import type { AttendeeTier } from "@synan/contracts/enums";
 import type { EventRecord, RuleInput, VenueDetail } from "@synan/mock/command";
 import { ErrorState, LoadingState, Notice, TIER_LABEL, TIER_ORDER, errorCopy, useResource } from "../../kit";
 import { configure } from "../../live/backend";
 import { RuleDiff, TierMatrix, diffRules, effectOf, setEffect, type MatrixRoom } from "../parts/tier-matrix";
-import { AsideBlock, StepLayout, WizardFooter, matrixRooms, toRuleInput, type StepContext } from "./shared";
+import { PreviewBlock, StepLayout, WizardBar, matrixRooms, toRuleInput, type StepContext } from "./shared";
 
 const STARTING: Record<AttendeeTier, "permit" | "deny"> = { VIP: "permit", ORDINARY: "permit", PRIVATE_INVITE: "deny", PUBLIC: "deny" };
 
@@ -76,7 +77,7 @@ export function AccessStep({ record, forms, setForm, saved, goto, close, loadVen
           <span>
             Choose the venue and its rooms first.{" "}
             <button type="button" className="underline underline-offset-4" onClick={() => goto("venue")}>
-              Go to Venue & rooms
+              Go to Venue and rooms
             </button>
           </span>
         </Notice>
@@ -87,8 +88,8 @@ export function AccessStep({ record, forms, setForm, saved, goto, close, loadVen
     return (
       <div className="flex flex-col gap-4">
         <p className="max-w-160 text-13 text-muted-foreground">
-          Choose who may enter each room. A tier without a permit is refused at the door. Press a cell to switch it, or use Allow all and
-          Deny all on a column.
+          Choose which ticket types may enter each room. A ticket type that is not allowed is refused at the door. Press a box to
+          switch it, or use Allow all and Deny all on a column.
         </p>
         {start.seeded > 0 && nothingSaved ? (
           <Notice className="max-w-160">
@@ -100,76 +101,75 @@ export function AccessStep({ record, forms, setForm, saved, goto, close, loadVen
             {start.seeded} {start.seeded === 1 ? "room had" : "rooms had"} no rules yet and started with VIP and Ordinary permitted.
           </Notice>
         ) : null}
-        <TierMatrix rooms={rooms} rules={rules} onChange={(next) => setForm("access", next)} baseline={start.rules} caption="Tier × room" />
+        <TierMatrix rooms={rooms} rules={rules} onChange={(next) => setForm("access", next)} baseline={start.rules} caption="Ticket type by room" />
       </div>
     );
   })();
 
   const ready = loaded.status === "ready" && rooms.length > 0;
 
+  const sentence = (tier: AttendeeTier) => {
+    const open = rooms.filter((room) => effectOf(rules, tier, room.id) === "permit");
+    const who = <strong className="font-medium">{TIER_LABEL[tier]}</strong>;
+    if (open.length === 0) return <>{who} guests may not enter any room.</>;
+    if (open.length === rooms.length) return <>{who} guests may enter every room{rooms.length > 1 ? `, all ${rooms.length}` : ""}.</>;
+    const names = open.map((room) => room.name);
+    const listed = names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+    return (
+      <>
+        {who} guests may enter <span className="font-mono tabular-nums">{open.length}</span> of <span className="font-mono tabular-nums">{rooms.length}</span> rooms:{" "}
+        {listed}.
+      </>
+    );
+  };
+
+  const preview = ready ? (
+    <>
+      <ul className="flex flex-col">
+        {TIER_ORDER.map((tier) => (
+          <li key={tier} className="py-2.5 text-13 shadow-[inset_0_-1px_0_var(--rule)]">
+            {sentence(tier)}
+          </li>
+        ))}
+      </ul>
+      {tiersIn.length === 0 ? (
+        <p className="mt-3 text-12 text-warning">No ticket type can enter any room: every attendee would be refused at the door.</p>
+      ) : (
+        <p className="mt-3 text-12 text-muted-foreground">
+          Gates refuse anyone else, with the reason shown to the gate staff.
+          {shut.length > 0 ? ` ${shut.map((tier) => TIER_LABEL[tier]).join(" and ")} ${shut.length === 1 ? "is" : "are"} refused at every door, which is right when the event has no such guests.` : ""}
+        </p>
+      )}
+      <PreviewBlock title={changes.length ? `Your changes · ${changes.length}` : "Your changes"}>
+        <RuleDiff changes={changes} limit={12} />
+        {changes.length > 0 ? <p className="mt-2 text-12 text-muted-foreground">Saved when you continue.</p> : null}
+      </PreviewBlock>
+    </>
+  ) : (
+    <p className="text-13 text-muted-foreground">{loaded.status === "loading" ? "Loading…" : "Shown once the rooms are chosen."}</p>
+  );
+
   return (
     <StepLayout
-      width="wide"
-      asideAlways
-      asideLabel="Access summary"
-      aside={
-        ready ? (
-          <>
-            <AsideBlock title="Who gets in">
-              <ul className="text-13">
-                {TIER_ORDER.map((tier) => {
-                  const n = rooms.filter((room) => effectOf(rules, tier, room.id) === "permit").length;
-                  return (
-                    <li key={tier} className="flex items-baseline justify-between gap-3 py-2">
-                      <span>{TIER_LABEL[tier]}</span>
-                      <span className={n === 0 ? "text-muted-foreground" : undefined}>
-                        {n === 0 ? (
-                          "no rooms"
-                        ) : n === rooms.length ? (
-                          "every room"
-                        ) : (
-                          <>
-                            <span className="font-mono tabular-nums">{n}</span> of <span className="font-mono tabular-nums">{rooms.length}</span> rooms
-                          </>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-              {shut.length > 0 && tiersIn.length > 0 ? (
-                <p className="mt-2 text-12 text-muted-foreground">
-                  {shut.map((tier) => TIER_LABEL[tier]).join(" and ")} {shut.length === 1 ? "is" : "are"} refused at every door, which is right
-                  when the event has no such guests.
-                </p>
-              ) : null}
-              {tiersIn.length === 0 ? (
-                <p className="mt-2 text-12 text-warning">No tier can enter any room: every attendee would be refused at the door.</p>
-              ) : null}
-            </AsideBlock>
-            <AsideBlock title={changes.length ? `Your changes · ${changes.length}` : "Your changes"}>
-              <RuleDiff changes={changes} limit={12} />
-              {changes.length > 0 ? <p className="mt-2 text-12 text-muted-foreground">Saved when you continue.</p> : null}
-            </AsideBlock>
-          </>
-        ) : null
+      label="Who may enter"
+      wide
+      previewLabel="Who gets in where"
+      preview={preview}
+      bar={
+        <WizardBar
+          record={record}
+          onBack={() => goto("venue")}
+          onSaveClose={ready ? async () => close(await persist(null)) : async () => close(record)}
+          onContinue={ready ? async () => goto("pass", (await persist("pass")).id) : undefined}
+        />
       }
     >
-      <form noValidate aria-label="Access rules" onSubmit={(event: FormEvent) => event.preventDefault()}>
-        {body}
-        {problem ? (
-          <Notice tone="danger" className="mt-4 max-w-160">
-            {problem}
-          </Notice>
-        ) : null}
-        <div className="mt-4 max-w-5xl">
-          <WizardFooter
-            onBack={() => goto("venue")}
-            onSaveClose={ready ? async () => close(await persist(null)) : async () => close(record)}
-            onContinue={ready ? async () => goto("pass", (await persist("pass")).id) : undefined}
-          />
-        </div>
-      </form>
+      {body}
+      {problem ? (
+        <Notice tone="danger" className="mt-4 max-w-160">
+          {problem}
+        </Notice>
+      ) : null}
     </StepLayout>
   );
 }

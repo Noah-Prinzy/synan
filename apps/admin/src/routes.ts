@@ -67,7 +67,7 @@ export const SCREENS = {
     path: "/venues/:id",
     code: "D3",
     title: "Spatial editor",
-    purpose: "Zones and rooms drawn on the abstract grid, with capacity and thresholds per room. The only screen with a drawing mode; changes are drafts until Publish layout.",
+    purpose: "One page in four parts (Building, Spaces, Map, Gates and doors) beside the venue map: name spaces and set capacity by button, arrange them on the grid, add gates and doors. Changes are drafts until Publish layout.",
     data: "GET /venues/:id · PUT /zones · PUT /rooms/:id",
     built: true,
     need: "venues.edit",

@@ -1,8 +1,9 @@
 /**
  * D5 step 5 · Review and guarded publish (P-13). A summary of every step with an Edit link,
- * the readiness checklist from the server, and Publish event, which stays disabled while any
- * blocking requirement is unmet and lists what is missing beside it. Publishing opens
- * registration: the page answers with the reward and the ways on. A draft can be deleted here.
+ * and beside it what publishing does, what is still missing, and the readiness checklist from
+ * the server. Publish event sits in the bar at the foot of the screen and stays disabled while
+ * any blocking requirement is unmet. Publishing opens registration: the page answers with the
+ * reward and the ways on. A draft can be deleted here.
  */
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -15,7 +16,7 @@ import { configure } from "../../live/backend";
 import { useCommand } from "../../live/context";
 import { ReadinessChecklist, readinessSummary } from "../parts/readiness-checklist";
 import { effectOf } from "../parts/tier-matrix";
-import { STEP_LABEL, matrixRooms, toRuleInput, type StepContext } from "./shared";
+import { STEP_LABEL, StepLayout, WizardBar, matrixRooms, toRuleInput, type StepContext } from "./shared";
 
 interface Loaded {
   readiness: ReadinessItem[];
@@ -152,14 +153,77 @@ export function ReviewStep({ record, goto, close, onPublished }: StepContext & {
   const pass = record.pass_template;
   const capacity = rooms.reduce((sum, room) => sum + room.capacity, 0);
 
-  return (
-    <div
-      className={`grid grid-cols-1 gap-8 py-6 xl:grid-cols-[minmax(0,48rem)_minmax(20rem,26rem)] xl:gap-10 2xl:grid-cols-[minmax(0,80rem)_26rem] ${GUTTER_X}`}
+  const address = `…/events/${record.slug}`;
+  const publishButton = (
+    <ActionButton
+      action={publish}
+      doneLabel="Published"
+      failedLabel="Not published, see the notes"
+      reward
+      keepDone
+      variant="primary"
+      size="compact"
+      disabled={!summary.ready}
+      aria-label={summary.ready ? undefined : `Publish event, unavailable: ${summary.text}`}
     >
-      {/* The summary: one column, or two side by side once its column is wide enough (a wide screen). */}
-      <div className="@container min-w-0">
-      <div className="grid grid-cols-1 items-start gap-6 @min-[60rem]:grid-cols-2">
-      <div className="flex min-w-0 flex-col gap-6">
+      Publish event
+    </ActionButton>
+  );
+
+  const preview = (
+    <div className="flex flex-col gap-6">
+      <section aria-label="What publishing does" className="text-13">
+        <p>
+          Publishing opens registration.{" "}
+          {record.listed ? (
+            <>
+              Anyone can find the event on the public site at <span className="font-mono text-12 [overflow-wrap:anywhere]">{address}</span> and register.
+            </>
+          ) : (
+            <>
+              The event is not listed: only people with an invitation link can see its page,{" "}
+              <span className="font-mono text-12 [overflow-wrap:anywhere]">{address}</span>, and register.
+            </>
+          )}
+        </p>
+        <p className="mt-2 text-muted-foreground">You can still change the event afterwards.</p>
+        {!summary.ready ? (
+          <div className="mt-4 text-13">
+            <p className="text-foreground">Before you can publish:</p>
+            <ul className="mt-1 list-none text-muted-foreground">
+              {unmet.map((item) => (
+                <li key={item.key} className="py-0.5">
+                  {item.step ? (
+                    <button type="button" onClick={() => goto(item.step as WizardStep)} className={linkClass}>
+                      {item.label}
+                    </button>
+                  ) : (
+                    <span className="text-foreground">{item.label}</span>
+                  )}
+                  <span> · {item.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {problem ? (
+          <Notice tone="danger" className="mt-4">
+            {problem}
+          </Notice>
+        ) : null}
+      </section>
+
+      <ReadinessChecklist items={readiness} onFix={goto} title="Before publishing" />
+    </div>
+  );
+
+  return (
+    <StepLayout
+      previewLabel="Ready to publish"
+      preview={preview}
+      bar={<WizardBar record={record} onBack={() => goto("pass")} onSaveClose={async () => close(record)} primary={publishButton} />}
+    >
+      <div className="flex flex-col gap-6">
         <Panel title={STEP_LABEL.basics} actions={<EditLink step="basics" onEdit={goto} />}>
           <KeyValues
             rows={[
@@ -191,9 +255,7 @@ export function ReviewStep({ record, goto, close, onPublished }: StepContext & {
             ]}
           />
         </Panel>
-      </div>
-      <div className="flex min-w-0 flex-col gap-6">
-        <Panel title={STEP_LABEL.access} meta="Tiers permitted" actions={<EditLink step="access" onEdit={goto} />}>
+        <Panel title={STEP_LABEL.access} meta="Ticket types allowed" actions={<EditLink step="access" onEdit={goto} />}>
           <KeyValues rows={ruleRows} />
         </Panel>
         <Panel title={STEP_LABEL.pass} actions={<EditLink step="pass" onEdit={goto} />}>
@@ -204,7 +266,7 @@ export function ReviewStep({ record, goto, close, onPublished }: StepContext & {
                 ["Note", pass.note || <span className="text-muted-foreground">None</span>],
                 [
                   "Also shows",
-                  [pass.show_tier && "tier", pass.show_sessions && "sessions", pass.wallet && "Add to Wallet"].filter(Boolean).join(", ") || (
+                  [pass.show_tier && "ticket type", pass.show_sessions && "sessions", pass.wallet && "Add to Wallet"].filter(Boolean).join(", ") || (
                     <span className="text-muted-foreground">Nothing else</span>
                   ),
                 ],
@@ -214,72 +276,11 @@ export function ReviewStep({ record, goto, close, onPublished }: StepContext & {
             <p className="px-4 py-3 text-13 text-muted-foreground sm:px-5">Not set up yet.</p>
           )}
         </Panel>
-      </div>
-      </div>
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-6">
-        <section aria-label="Publish" className="px-4 py-4">
-          <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-            <ActionButton
-              action={publish}
-              doneLabel="Published"
-              failedLabel="Not published — see below"
-              reward
-              keepDone
-              variant="primary"
-              size="compact"
-              disabled={!summary.ready}
-              aria-label={summary.ready ? undefined : `Publish event, unavailable: ${summary.text}`}
-            >
-              Publish event
-            </ActionButton>
-            <div className="min-w-0 flex-1 text-12">
-              {summary.ready ? (
-                <p className="text-muted-foreground">Registration opens as soon as you publish. You can still change the event afterwards.</p>
-              ) : (
-                <>
-                  <p className="text-foreground">Publishing needs:</p>
-                  <ul className="mt-1 list-none text-muted-foreground">
-                    {unmet.map((item) => (
-                      <li key={item.key}>
-                        {item.step ? (
-                          <button type="button" onClick={() => goto(item.step as WizardStep)} className={linkClass}>
-                            {item.label}
-                          </button>
-                        ) : (
-                          item.label
-                        )}
-                        <span className="text-muted-foreground"> · {item.detail}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          </div>
-          {problem ? (
-            <Notice tone="danger" className="mt-3">
-              {problem}
-            </Notice>
-          ) : null}
-        </section>
-
-        <ReadinessChecklist items={readiness} onFix={goto} title="Before publishing" />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+        <div>
           <Button variant="quiet" size="compact" className="-ml-3 text-destructive/80 hover:text-destructive" onClick={() => setConfirmDelete(true)}>
             <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
             Delete draft
           </Button>
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" size="compact" onClick={() => goto("pass")}>
-              Back
-            </Button>
-            <Button variant="quiet" size="compact" onClick={() => close(record)}>
-              Save and close
-            </Button>
-          </div>
         </div>
       </div>
 
@@ -303,6 +304,6 @@ export function ReviewStep({ record, goto, close, onPublished }: StepContext & {
       >
         {deleteProblem ? <Notice tone="danger">{deleteProblem}</Notice> : null}
       </Dialog>
-    </div>
+    </StepLayout>
   );
 }

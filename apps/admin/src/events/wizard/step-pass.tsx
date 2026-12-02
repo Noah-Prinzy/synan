@@ -1,16 +1,17 @@
 /**
  * D5 step 4 · Pass template: the headline and note on the attendee's pass, and whether it shows
- * the tier, the attendee's sessions and an Add to Wallet row. A live preview sits beside the
- * form from 1024 wide (stacked below it on smaller screens), previewable as any tier.
+ * the ticket type, the attendee's sessions and an Add to Wallet row. A live preview of the pass
+ * as attendees see it sits beside the form from 1024 wide (below it on smaller screens),
+ * previewable as any ticket type.
  */
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { AttendeeTier } from "@synan/contracts/enums";
 import type { EventRecord, VenueDetail } from "@synan/mock/command";
 import { Checkbox, Field, TextArea, TextInput } from "@synan/ui/components";
-import { FilterChips, GUTTER_X, Notice, PROSE, TIER_LABEL, TIER_ORDER, errorCopy, formatDateRange, useResource } from "../../kit";
+import { FilterChips, Notice, PROSE, TIER_LABEL, TIER_ORDER, errorCopy, formatDateRange, useResource } from "../../kit";
 import { configure } from "../../live/backend";
 import { PassPreview } from "../parts/pass-preview";
-import { StepSection, WizardFooter, defaultPass, focusFirstInvalid, type PassForm, type StepContext } from "./shared";
+import { StepLayout, StepSection, WizardBar, defaultPass, focusFirstInvalid, type PassForm, type StepContext } from "./shared";
 
 type Errors = Record<string, string>;
 
@@ -63,9 +64,47 @@ export function PassStep({ record, forms, setForm, saved, goto, close, loadVenue
 
   const venueName = venue.status === "ready" && venue.data ? venue.data.venue.name : null;
 
+  const preview = (
+    <>
+      {form.show_tier ? (
+        <div className="mb-4">
+          <FilterChips<AttendeeTier>
+            label="Preview as"
+            value={tier}
+            onChange={setTier}
+            options={TIER_ORDER.map((t) => ({ value: t, label: TIER_LABEL[t] }))}
+          />
+        </div>
+      ) : null}
+      <div className="mx-auto max-w-sm">
+        <PassPreview
+          template={form}
+          eventTitle={record.title}
+          dates={formatDateRange(record.starts_at, record.ends_at, record.timezone)}
+          venue={venueName}
+          tier={tier}
+        />
+      </div>
+      <p className="mt-3 text-center text-12 text-muted-foreground">A sample attendee. The real code is unique to each person.</p>
+    </>
+  );
+
   return (
-    <div className={`grid grid-cols-1 gap-8 py-6 lg:grid-cols-[minmax(0,40rem)_20rem] lg:gap-10 xl:gap-14 2xl:gap-16 ${GUTTER_X}`}>
-      <form noValidate aria-label="Pass template" onSubmit={(event: FormEvent) => event.preventDefault()} className="flex min-w-0 flex-col gap-8">
+    <StepLayout
+      label="The pass"
+      previewLabel="The pass, as attendees see it"
+      preview={preview}
+      bar={
+        <WizardBar
+          record={record}
+          onBack={() => goto("access")}
+          onSaveClose={async () => close(await persist(null))}
+          onContinue={async () => goto("review", (await persist("review")).id)}
+          failedLabel={failure}
+        />
+      }
+    >
+      <div className="flex flex-col gap-8">
         <p className={`text-13 text-muted-foreground ${PROSE}`}>
           Every attendee carries this pass on their phone and gets it by email. The code on it is unique to them and changes every minute.
         </p>
@@ -73,15 +112,15 @@ export function PassStep({ record, forms, setForm, saved, goto, close, loadVenue
           <Field label="Headline" id="pass-headline" error={errors.headline} hint="The large line under the event's name." aside={`${form.headline.length}/80`}>
             <TextInput value={form.headline} maxLength={80} onChange={(event) => update({ headline: event.target.value }, ["headline"])} />
           </Field>
-          <Field label="Note" id="pass-note" optional error={errors.note} hint="One short instruction under the code, e.g. where to collect wristbands." aside={`${form.note.length}/160`}>
+          <Field label="Note" id="pass-note" optional error={errors.note} hint="One short instruction under the code, for example where to collect wristbands." aside={`${form.note.length}/160`}>
             <TextArea value={form.note} rows={2} maxLength={160} onChange={(event) => update({ note: event.target.value }, ["note"])} />
           </Field>
         </StepSection>
         <StepSection id="pass-shows" title="Also show">
           <div className="flex flex-col gap-4">
             <Checkbox
-              label="The attendee's tier"
-              description="Helps staff at a door see at a glance who the pass is for. The gate decides from the server, never from the pass."
+              label="The attendee's ticket type"
+              description="Helps staff at a door see at a glance who the pass is for. The gate still checks who may enter: the pass alone never lets anyone in."
               checked={form.show_tier}
               onChange={(event) => update({ show_tier: event.target.checked })}
             />
@@ -101,38 +140,7 @@ export function PassStep({ record, forms, setForm, saved, goto, close, loadVenue
         </StepSection>
 
         {problem ? <Notice tone="danger">{problem}</Notice> : null}
-
-        <WizardFooter
-          onBack={() => goto("access")}
-          onSaveClose={async () => close(await persist(null))}
-          onContinue={async () => goto("review", (await persist("review")).id)}
-          failedLabel={failure}
-        />
-      </form>
-
-      <aside aria-label="Pass preview" className="min-w-0 lg:sticky lg:top-6 lg:self-start">
-        <div className="mb-3 flex items-baseline justify-between gap-3 pb-2">
-          <h2 className="text-13 font-medium">Preview</h2>
-          <span className="text-12 text-muted-foreground">Sample attendee</span>
-        </div>
-        {form.show_tier ? (
-          <div className="mb-3">
-            <FilterChips<AttendeeTier>
-              label="Preview as tier"
-              value={tier}
-              onChange={setTier}
-              options={TIER_ORDER.map((t) => ({ value: t, label: TIER_LABEL[t] }))}
-            />
-          </div>
-        ) : null}
-        <PassPreview
-          template={form}
-          eventTitle={record.title}
-          dates={formatDateRange(record.starts_at, record.ends_at, record.timezone)}
-          venue={venueName}
-          tier={tier}
-        />
-      </aside>
-    </div>
+      </div>
+    </StepLayout>
   );
 }

@@ -44,10 +44,12 @@
 .ledger-head {
   background-image: linear-gradient(var(--foreground), var(--foreground));
   background-repeat: no-repeat;
+  /* Content-box wide (so side padding insets it), but drawn in the bottom padding, below the
+     last line of text: the position is 0.75rem past the content's foot, clipped to the padding. */
   background-origin: content-box;
-  background-clip: content-box;
+  background-clip: padding-box;
   background-size: 100% 2px;
-  background-position: bottom;
+  background-position: 0 calc(100% + 0.75rem);
   padding-bottom: 0.75rem;
 }
 

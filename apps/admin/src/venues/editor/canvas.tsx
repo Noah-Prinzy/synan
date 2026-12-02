@@ -2,11 +2,16 @@
  * The D3 canvas: the venue's abstract grid with zones as hairline areas and rooms as blocks, in
  * D1's visual language (zone-map.tsx), scaled to fit its frame and keeping the grid's aspect.
  *
- * Inert by default: a click selects a zone or room to inspect, arrow keys step between rooms.
- * In edit mode it draws: drag on empty grid for a zone, inside a zone for a room (whole units,
- * at least 2 × 2, inside its zone, never overlapping). Drag a room, or a zone by its label band,
- * to move it; drag the corner handle to resize. Every pointer action has a keyboard twin handled
- * by the editor: arrows move the selection by one unit, Shift+arrows resize, Delete removes.
+ * Inspecting, a click selects a zone or room and arrow keys step between rooms. When editing, the
+ * active tool decides what a drag does. Select: drag a room, or a zone by its label band, to move
+ * it; drag the corner handle to resize. + Zone: drag on empty grid for a zone. + Room: drag inside
+ * a zone for a room (whole units, at least 2 × 2, inside its zone, never overlapping). + Gate:
+ * click a zone or a room to add a gate or a door there (works while inspecting too). Every pointer
+ * action has a keyboard twin handled by the editor: arrows move the selection by one unit,
+ * Shift+arrows resize, Delete removes.
+ *
+ * Gates and doors are drawn as small square markers at positions derived from their zone or room
+ * (markers.ts); a marker is a button, so it can be reached and chosen without the pointer.
  *
  * Hit-testing is done in grid units from the pointer position, not from DOM targets, so what is
  * drawn and what is hit can never disagree.
@@ -24,6 +29,7 @@ import {
   type Rect,
   type Selection,
 } from "./model";
+import type { GateMarker } from "./markers";
 
 /** Space around the grid, px. */
 const PAD = 12;
@@ -45,8 +51,14 @@ interface Point {
   y: number;
 }
 
+export type Tool = "select" | "zone" | "room" | "gate";
+
 export interface CanvasCommands {
   onSelect: (selection: Selection) => void;
+  /** + Gate: a zone or room was clicked to put a gate or door on. */
+  onGateAt: (target: NonNullable<Selection>) => void;
+  /** A gate or door marker was chosen. */
+  onPickGate: (id: string) => void;
   onDrawZone: (rect: Rect) => void;
   onDrawRoom: (zoneId: string, rect: Rect) => void;
   /** Commit a drag. `mode` says whether a zone's rooms travel with it (move) or it was resized. */
@@ -67,6 +79,9 @@ export function LayoutCanvas({
   grid,
   selection,
   editing,
+  tool,
+  markers,
+  selectedGate,
   invalid,
   label,
   hintId,
@@ -76,7 +91,11 @@ export function LayoutCanvas({
   layout: Layout;
   grid: { w: number; h: number };
   selection: Selection;
+  /** Moving, resizing and drawing are allowed (a wide screen, in the Spaces or Map part). */
   editing: boolean;
+  tool: Tool;
+  markers: GateMarker[];
+  selectedGate: string | null;
   /** Ids with something to fix: outlined in the stop colour. */
   invalid: Set<string>;
   label: string;
@@ -174,30 +193,36 @@ export function LayoutCanvas({
     wrap.current?.focus({ preventScroll: true });
     const point = toGrid(event);
     const hit = hitTest(layout, point.x, point.y);
+    if (tool === "gate") {
+      if (hit) commands.onGateAt(hit);
+      else commands.announce("Click a zone to add a gate into it, or a room to give it a door.");
+      return;
+    }
     if (!editing) {
       commands.onSelect(hit);
       return;
     }
     event.preventDefault();
     let next: Gesture | null = null;
-    if (selection && selectedRect && nearHandle(point)) {
+    if (tool === "zone") {
+      if (hit) commands.onSelect(hit);
+      else if (point.x >= 0 && point.y >= 0 && point.x <= grid.w && point.y <= grid.h) next = { type: "draw-zone", start: point, current: point };
+      else commands.onSelect(null);
+    } else if (tool === "room") {
+      if (hit?.kind === "zone") next = { type: "draw-room", zoneId: hit.id, start: point, current: point };
+      else if (hit) commands.onSelect(hit);
+      else {
+        commands.onSelect(null);
+        commands.announce("Rooms are drawn inside a zone. Drag inside one.");
+      }
+    } else if (selection && selectedRect && nearHandle(point)) {
       next = { type: "resize", target: selection, start: point, current: point, from: selectedRect };
-    } else if (hit?.kind === "room") {
+    } else if (hit?.kind === "room" || (hit?.kind === "zone" && inBand(hit.id, point))) {
       commands.onSelect(hit);
       const from = rectOf(layout, hit);
       if (from) next = { type: "move", target: hit, start: point, current: point, from };
-    } else if (hit?.kind === "zone") {
-      if (inBand(hit.id, point)) {
-        commands.onSelect(hit);
-        const from = rectOf(layout, hit);
-        if (from) next = { type: "move", target: hit, start: point, current: point, from };
-      } else {
-        next = { type: "draw-room", zoneId: hit.id, start: point, current: point };
-      }
-    } else if (point.x >= 0 && point.y >= 0 && point.x <= grid.w && point.y <= grid.h) {
-      next = { type: "draw-zone", start: point, current: point };
     } else {
-      commands.onSelect(null);
+      commands.onSelect(hit);
     }
     if (next) {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -213,15 +238,15 @@ export function LayoutCanvas({
       setGesture({ ...gesture, current: gesture.type === "move" || gesture.type === "resize" ? point : clamped });
       return;
     }
-    if (!editing) {
-      setCursor(hitTest(layout, point.x, point.y) ? "pointer" : "default");
-      return;
-    }
-    if (selection && nearHandle(point)) return setCursor("nwse-resize");
     const hit = hitTest(layout, point.x, point.y);
+    const onGrid = point.x >= 0 && point.y >= 0 && point.x <= grid.w && point.y <= grid.h;
+    if (tool === "gate" || !editing) return setCursor(hit ? "pointer" : "default");
+    if (tool === "zone") return setCursor(hit ? "pointer" : onGrid ? "crosshair" : "default");
+    if (tool === "room") return setCursor(hit?.kind === "zone" ? "crosshair" : hit ? "pointer" : "default");
+    if (selection && nearHandle(point)) return setCursor("nwse-resize");
     if (hit?.kind === "room") return setCursor("move");
-    if (hit?.kind === "zone") return setCursor(inBand(hit.id, point) ? "move" : "crosshair");
-    setCursor(point.x >= 0 && point.y >= 0 && point.x <= grid.w && point.y <= grid.h ? "crosshair" : "default");
+    if (hit?.kind === "zone") return setCursor(inBand(hit.id, point) ? "move" : "pointer");
+    setCursor("default");
   };
 
   const finish = () => {
@@ -324,13 +349,13 @@ export function LayoutCanvas({
     >
       {frame && gridBox ? (
         <>
-          {/* The drawable area: a quiet tone always, dots every few units while drawing. */}
+          {/* The drawable area: a quiet tone always, dots every few units while a drawing tool is on. */}
           <div
             aria-hidden="true"
             className="absolute bg-surface"
             style={gridBox}
           />
-          {editing ? (
+          {editing && (tool === "zone" || tool === "room") ? (
             <svg aria-hidden="true" className="pointer-events-none absolute" style={gridBox} width={gridBox.width} height={gridBox.height}>
               <defs>
                 <pattern id="d3-dots" width={frame.scale * dotStep} height={frame.scale * dotStep} patternUnits="userSpaceOnUse">
@@ -372,7 +397,8 @@ export function LayoutCanvas({
           {layout.rooms.map((room) => {
             const b = box(room.rect, GAP);
             const selected = selection?.kind === "room" && selection.id === room.id;
-            const roomy = b.width >= 44 && b.height >= 30;
+            // Name and capacity need about two lines; a shorter block shows neither rather than both overlapping.
+            const roomy = b.width >= 44 && b.height >= 36;
             const lifted = gesture && (gesture.type === "move" || gesture.type === "resize") && gesture.target.id === room.id && !preview?.tiny;
             return (
               <div
@@ -402,7 +428,7 @@ export function LayoutCanvas({
           })}
 
           {/* The selection's resize handle, only while drawing. */}
-          {editing && selectedRect && !gesture ? (
+          {editing && tool === "select" && selectedRect && !gesture ? (
             <span
               aria-hidden="true"
               className="pointer-events-none absolute border border-background bg-brand"
@@ -414,6 +440,33 @@ export function LayoutCanvas({
               }}
             />
           ) : null}
+
+          {markers.map((marker) => {
+            const size = marker.kind === "gate" ? 22 : 16;
+            const left = Math.round(frame.ox + marker.x * frame.scale);
+            const top = Math.round(frame.oy + marker.y * frame.scale);
+            const chosen = marker.id === selectedGate;
+            return (
+              <button
+                key={marker.id}
+                type="button"
+                aria-label={marker.name}
+                aria-pressed={chosen}
+                title={marker.name}
+                onPointerDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
+                onClick={() => commands.onPickGate(marker.id)}
+                className={cn(
+                  "absolute z-10 grid place-items-center font-mono text-[10px] leading-none font-semibold",
+                  marker.kind === "gate" ? "bg-foreground text-background" : "bg-background shadow-[inset_0_0_0_1.5px_var(--foreground)]",
+                  chosen && "outline-2 outline-offset-2 outline-brand",
+                )}
+                style={{ left: left - size / 2, top: top - size / 2, width: size, height: size, cursor: "pointer" }}
+              >
+                {marker.short}
+              </button>
+            );
+          })}
 
           {preview && !preview.tiny ? <Preview rect={box(preview.rect)} blocked={preview.blocked} size={preview.rect} /> : null}
         </>

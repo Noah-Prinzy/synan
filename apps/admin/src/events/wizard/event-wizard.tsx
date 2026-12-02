@@ -1,12 +1,14 @@
 /**
  * D5 · Event wizard `/events/new/:step?` with `?draft=<id>` (docs/06 §2.3, P-13). Five steps:
- * Basics → Venue & rooms → Access rules → Pass template → Review. Every step is resumable: the
+ * Basics → Venue and rooms → Who may enter → The pass → Review. Every step is resumable: the
  * first Continue creates the draft, each later Continue writes it, the draft id lives in the
  * URL and the step in the path, so a refresh (or a link from D4) lands in the same place.
  * Unsaved input of each step is kept while the wizard is open, so Back never loses it.
  *
  * This file owns loading the draft, resolving the step (no step → where the draft stopped; a
- * step not reached yet → the furthest one reached) and the frame; each step is its own file.
+ * step not reached yet → the furthest one reached) and the frame: the header and the slim step
+ * bar. Each step is its own file and lays itself out as form + live preview over a bar fixed at
+ * the foot of the screen (shared.tsx).
  *
  * States: loading the draft, draft not found, error with retry, an event that is no longer a
  * draft (published elsewhere), and the five steps.
@@ -15,9 +17,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { EventRecord, VenueDetail, WizardStep } from "@synan/mock/command";
 import { buttonClass } from "@synan/ui/components";
-import { EmptyState, ErrorState, GUTTER_X, LoadingState, Notice, PageHeader, Stepper, errorCode, formatStamp, linkClass, useDocumentTitle } from "../../kit";
+import { EmptyState, ErrorState, GUTTER_X, LoadingState, Notice, PageHeader, errorCode, formatStamp, linkClass, useDocumentTitle } from "../../kit";
 import { configure } from "../../live/backend";
-import { STEP_LABEL, WIZARD_STEPS, type StepContext, type WizardForms } from "./shared";
+import { WIZARD_STEPS, type StepContext, type WizardForms } from "./shared";
+import { StepBar } from "./step-bar";
 import { BasicsStep } from "./step-basics";
 import { VenueStep } from "./step-venue";
 import { AccessStep } from "./step-access";
@@ -237,15 +240,9 @@ export default function EventWizard() {
   const context: StepContext = { record, forms, setForm, saved, goto, close, loadVenue, onPublished };
 
   return (
-    <div ref={top} className="min-h-full pb-10" data-wizard>
+    <div ref={top} className="flex min-h-full flex-col" data-wizard>
       {header}
-      <Stepper
-        label="Event setup steps"
-        steps={WIZARD_STEPS.map((key) => ({ key, label: STEP_LABEL[key] }))}
-        current={stepParam}
-        reached={reached}
-        onStep={record && record.state !== "draft" ? undefined : (key) => goto(key as WizardStep)}
-      />
+      <StepBar current={stepParam} reached={reached} onStep={record && record.state !== "draft" ? undefined : (key) => goto(key)} />
       {duplicatedFrom && stepParam === "basics" ? (
         <div className={`${GUTTER_X} pt-6`}>
           <Notice className="max-w-160">

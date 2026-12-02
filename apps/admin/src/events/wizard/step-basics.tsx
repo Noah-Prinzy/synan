@@ -2,15 +2,16 @@
  * D5 step 1 · Basics: the event's name, web address, description, time zone, dates and whether
  * it is listed on the public site. The address follows the name until it is edited. Dates are
  * entered as wall time in the event's own zone; changing the zone keeps the wall time.
- * The first Continue creates the draft.
+ * The first Continue creates the draft. Beside the form, the event as the public site will show
+ * it, updated as the organiser types.
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { EventPatch, EventRecord } from "@synan/mock/command";
+import type { EventPatch, EventRecord, VenueDetail } from "@synan/mock/command";
 import { Checkbox, Field, TextArea, TextInput } from "@synan/ui/components";
-import { DateTimeInput, Notice, TimeZoneSelect, errorCode, errorCopy, fieldErrors, formatDate, formatDateRange, formatTime, fromLocalInput, linkClass, slugify, toLocalInput, zoneLabel } from "../../kit";
+import { DateTimeInput, Notice, TimeZoneSelect, errorCode, errorCopy, fieldErrors, formatDate, formatDateRange, formatTime, fromLocalInput, linkClass, slugify, toLocalInput, useResource, zoneLabel } from "../../kit";
 import { configure } from "../../live/backend";
-import { AsideBlock, StepLayout, StepSection, WizardFooter, focusFirstInvalid, type BasicsForm, type StepContext } from "./shared";
+import { StepLayout, StepSection, WizardBar, focusFirstInvalid, type BasicsForm, type StepContext } from "./shared";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -61,12 +62,15 @@ function validate(form: BasicsForm, full: boolean): Errors {
   return errors;
 }
 
-export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepContext) {
+export function BasicsStep({ record, forms, setForm, saved, goto, close, loadVenue }: StepContext) {
   const form = forms.basics ?? fromRecord(record);
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsSetup, setNeedsSetup] = useState(false);
+  // A draft that already has a venue names it in the preview (fetched once per wizard).
+  const venueId = record?.venue_id ?? null;
+  const venue = useResource<VenueDetail | null>(() => (venueId ? loadVenue(venueId) : Promise.resolve(null)), [venueId]);
 
   const update = (patch: Partial<BasicsForm>, clear: string[] = []) => {
     setForm("basics", { ...form, ...patch });
@@ -163,39 +167,56 @@ export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepC
   const zone = zoneLabel(form.timezone, form.starts_at ? Date.parse(form.starts_at) : Date.now());
   const address = form.slug || "your-event";
 
+  const datesValid = Boolean(form.starts_at && form.ends_at && Date.parse(form.ends_at) > Date.parse(form.starts_at));
+  const venueName = venue.status === "ready" && venue.data ? venue.data.venue.name : null;
+
+  const preview = (
+    <article aria-label="The event's page" className="shadow-[inset_0_0_0_1px_var(--rule)]">
+      <div className="flex min-h-36 items-end bg-foreground px-4 py-4 text-background sm:px-5">
+        <p className="font-display text-28 leading-[1.05] [overflow-wrap:anywhere]">{form.title.trim() || "Your event's name"}</p>
+      </div>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-4 px-4 py-4 text-13 sm:grid-cols-2 sm:px-5">
+        <div className="min-w-0">
+          <dt className="text-12 text-muted-foreground">When</dt>
+          <dd className="mt-0.5">
+            {datesValid && form.starts_at && form.ends_at ? (
+              <>
+                <span className="font-mono tabular-nums">{formatDateRange(form.starts_at, form.ends_at, form.timezone)}</span>
+                <span className="block text-12 text-muted-foreground">
+                  From <span className="font-mono tabular-nums">{formatTime(form.starts_at, form.timezone)}</span> to{" "}
+                  <span className="font-mono tabular-nums">{formatTime(form.ends_at, form.timezone)}</span> · {zone}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">Dates not set yet</span>
+            )}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-12 text-muted-foreground">Where</dt>
+          <dd className="mt-0.5">{venueName ?? <span className="text-muted-foreground">Chosen in the next step</span>}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-12 text-muted-foreground">Web address</dt>
+          <dd className="mt-0.5 font-mono text-12 [overflow-wrap:anywhere]">…/events/{address}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-12 text-muted-foreground">Listed</dt>
+          <dd className="mt-0.5">{form.listed ? "Yes: anyone can find it and register" : "No: only people with an invitation link"}</dd>
+        </div>
+      </dl>
+      {form.description.trim() ? <p className="line-clamp-4 px-4 pb-5 text-13 whitespace-pre-line text-muted-foreground sm:px-5">{form.description.trim()}</p> : null}
+    </article>
+  );
+
   return (
     <StepLayout
-      asideLabel="How attendees will see it"
-      aside={
-        <>
-          <AsideBlock title="On the public site">
-            <p className="font-display text-17 leading-tight">{form.title.trim() || "Your event's name"}</p>
-            <p className="mt-1 text-12 text-muted-foreground">
-              {form.starts_at && form.ends_at && Date.parse(form.ends_at) > Date.parse(form.starts_at) ? (
-                <>
-                  <span className="font-mono tabular-nums">{formatDateRange(form.starts_at, form.ends_at, form.timezone)}</span> · doors{" "}
-                  <span className="font-mono tabular-nums">{formatTime(form.starts_at, form.timezone)}</span>
-                </>
-              ) : (
-                "Dates not set yet"
-              )}
-            </p>
-            <p className="mt-3 truncate font-mono text-12 text-muted-foreground">…/events/{address}</p>
-            <p className="mt-3 pt-2 text-12 text-muted-foreground">
-              {form.listed
-                ? "Listed: anyone can find it on the public site and register."
-                : "Not listed: only people with an invitation link can see it."}
-            </p>
-          </AsideBlock>
-          <AsideBlock title="Next">
-            <p className="text-12 leading-relaxed text-muted-foreground">
-              Choose the venue and the rooms this event uses, then decide which tier may enter each room.
-            </p>
-          </AsideBlock>
-        </>
-      }
+      label="Basics"
+      previewLabel="On the public site"
+      preview={preview}
+      bar={<WizardBar record={record} onSaveClose={saveAndClose} onContinue={async () => goto("venue", (await persist("venue")).id)} failedLabel={failure} />}
     >
-      <form noValidate aria-label="Basics" onSubmit={(event: FormEvent) => event.preventDefault()} className="flex flex-col gap-8">
+      <div className="flex flex-col gap-8">
         {needsSetup ? (
           <Notice tone="warning">
             <span>
@@ -291,9 +312,7 @@ export function BasicsStep({ record, forms, setForm, saved, goto, close }: StepC
         </StepSection>
 
         {problem ? <Notice tone="danger">{problem}</Notice> : null}
-
-        <WizardFooter onSaveClose={saveAndClose} onContinue={async () => goto("venue", (await persist("venue")).id)} failedLabel={failure} />
-      </form>
+      </div>
     </StepLayout>
   );
 }

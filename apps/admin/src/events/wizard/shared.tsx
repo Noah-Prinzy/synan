@@ -1,23 +1,24 @@
 /**
  * What the five wizard steps (D5) share: the step list, the form state each step keeps while
- * the wizard is open (so Back and the stepper never lose input), the two layouts a step sits
- * in, the footer (Back · Save and close · Continue) and small helpers.
+ * the wizard is open (so Back and the step bar never lose input), the two-column layout a step
+ * sits in (form and live preview), the bar at the foot of the screen (Back · Save and close ·
+ * Continue) and small helpers.
  */
-import type { ReactNode } from "react";
+import { useId, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { AccessRule } from "@synan/contracts/rest";
 import type { EventRecord, PassTemplate, RuleInput, VenueDetail, WizardStep } from "@synan/mock/command";
 import { ActionButton, Button, cn } from "@synan/ui/components";
-import { GUTTER_X } from "../../kit";
+import { GUTTER_X, formatDate, formatStamp, formatTime } from "../../kit";
 import type { MatrixRoom } from "../parts/tier-matrix";
 
 export const WIZARD_STEPS: readonly WizardStep[] = ["basics", "venue", "access", "pass", "review"] as const;
 
 export const STEP_LABEL: Record<WizardStep, string> = {
   basics: "Basics",
-  venue: "Venue & rooms",
-  access: "Access rules",
-  pass: "Pass template",
+  venue: "Venue and rooms",
+  access: "Who may enter",
+  pass: "The pass",
   review: "Review",
 };
 
@@ -100,40 +101,59 @@ export function matrixRooms(venue: VenueDetail, picked: { room_id: string; capac
     });
 }
 
-/** A step's body. `form` keeps a readable measure; `wide` fits the matrix. The aside holds context. */
+/**
+ * A step's body: the form on the left and a live preview on the right from 1024 wide, the
+ * preview sticky while a long form scrolls; one column below 1024 with the preview under the
+ * form. The bar (Back · Save and close · Continue) sits last and sticks to the bottom of the
+ * screen. With `label` the whole step is one form, so Enter in a field still reaches Continue.
+ */
 export function StepLayout({
-  width = "form",
-  aside,
-  asideLabel,
-  asideAlways = false,
+  label,
+  wide = false,
+  previewLabel,
+  preview,
+  bar,
   children,
 }: {
-  width?: "form" | "wide";
-  aside?: ReactNode;
-  asideLabel?: string;
-  /** Show the aside stacked under the step below 1280 too (otherwise only beside it). */
-  asideAlways?: boolean;
+  /** The form's accessible name. Without it the step is not a form (Review). */
+  label?: string;
+  /** The form column takes three fifths, for the matrix. */
+  wide?: boolean;
+  previewLabel: string;
+  preview: ReactNode;
+  bar: ReactNode;
   children: ReactNode;
 }) {
-  return (
-    <div
-      className={cn(
-        "grid grid-cols-1 gap-8 py-6 xl:gap-10 2xl:gap-16",
-        GUTTER_X,
-        Boolean(aside) &&
-          (width === "wide"
-            ? "xl:grid-cols-[minmax(0,60rem)_minmax(16rem,22rem)] 2xl:grid-cols-[minmax(0,64rem)_24rem]"
-            : "xl:grid-cols-[minmax(0,40rem)_minmax(16rem,24rem)] 2xl:grid-cols-[minmax(0,40rem)_26rem]"),
-      )}
-    >
-      <div className={cn("min-w-0", width === "form" ? "max-w-160" : "max-w-5xl")}>{children}</div>
-      {aside ? (
-        // Beside the step from 1280 the aside stays in view while a long step scrolls.
-        <aside aria-label={asideLabel} className={cn("min-w-0 xl:sticky xl:top-6 xl:self-start", asideAlways ? "max-w-160 xl:max-w-none" : "hidden xl:block")}>
-          {aside}
+  const id = useId();
+  const body = (
+    <>
+      <div
+        className={cn(
+          "grid flex-1 grid-cols-1 content-start gap-x-12 gap-y-10 pt-6 pb-10 2xl:gap-x-16",
+          GUTTER_X,
+          wide ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "lg:grid-cols-2",
+        )}
+      >
+        <div className={cn("min-w-0", wide ? "max-w-5xl" : "max-w-160")}>{children}</div>
+        <aside aria-labelledby={id} className="min-w-0 lg:sticky lg:top-6 lg:self-start">
+          <h2 id={id} className="eyebrow-mono mb-5 border-b-2 border-foreground pb-2">
+            <span className="sr-only">Preview: </span>
+            {previewLabel}
+          </h2>
+          {preview}
         </aside>
-      ) : null}
-    </div>
+      </div>
+      {bar}
+    </>
+  );
+  // Fields scroll clear of the bar when they take focus.
+  const root = "flex flex-1 flex-col [&_:is(input,textarea,select,button)]:scroll-mb-28";
+  return label ? (
+    <form noValidate aria-label={label} onSubmit={(event: FormEvent) => event.preventDefault()} className={root}>
+      {body}
+    </form>
+  ) : (
+    <div className={root}>{body}</div>
   );
 }
 
@@ -152,59 +172,76 @@ export function StepSection({ id, title, children, meta }: { id: string; title: 
   );
 }
 
-/** Context for the aside: a short ruled list of facts or guidance. */
-export function AsideBlock({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="mb-8 last:mb-0">
-      <h2 className="pb-2 text-13 font-medium">{title}</h2>
-      <div className="mt-3 text-13">{children}</div>
-    </div>
-  );
+/** "Draft saved 14:02" today, "Draft saved 25 Nov, 14:02" before, in the event's zone like the header. */
+export function savedLine(record: EventRecord | null): string {
+  if (!record) return "Not saved yet. Continue saves a draft.";
+  const today = formatDate(new Date().toISOString(), record.timezone) === formatDate(record.updated_at, record.timezone);
+  return `Draft saved ${today ? formatTime(record.updated_at, record.timezone) : formatStamp(record.updated_at, record.timezone)}`;
 }
 
 /**
- * Back on the left; Save and close and the step's completing action on the right. `onContinue`
- * and `onSaveClose` throw to show the failed state (validation messages sit on the fields).
+ * The bar at the foot of every step, always in view: when the draft was saved on the left; Back,
+ * Save and close and the step's completing action on the right. `onContinue` and `onSaveClose`
+ * throw to show the failed state (validation messages sit on the fields). `primary` replaces
+ * Continue (Publish event on Review).
  */
-export function WizardFooter({
+export function WizardBar({
+  record,
   onBack,
   onSaveClose,
   onContinue,
   continueLabel = "Continue",
   failedLabel,
-  extra,
+  primary,
 }: {
+  record: EventRecord | null;
   onBack?: () => void;
   onSaveClose?: () => Promise<unknown>;
   onContinue?: () => Promise<unknown>;
   continueLabel?: string;
   failedLabel?: string;
-  /** Anything else for the left side (Delete draft). */
-  extra?: ReactNode;
+  primary?: ReactNode;
 }) {
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="sticky bottom-0 z-10 mt-auto border-t-2 border-foreground bg-background">
+      {/* A phone has two rows: the saved time with Save and close, then Back and Continue. From
+          640 it is one row: the saved time on the left, the three actions on the right. */}
+      <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 sm:flex sm:gap-2", GUTTER_X)}>
+        <p className="min-w-0 text-12 text-muted-foreground sm:mr-auto">{savedLine(record)}</p>
         {onBack ? (
-          <Button variant="secondary" size="compact" onClick={onBack}>
-            <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
-            Back
-          </Button>
+          <div className="row-start-2 justify-self-start sm:order-2">
+            <Button variant="secondary" size="compact" onClick={onBack}>
+              <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+              Back
+            </Button>
+          </div>
         ) : null}
-        {extra}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
         {onSaveClose ? (
-          <ActionButton action={onSaveClose} doneLabel="Draft saved" failedLabel={failedLabel} variant="plain" size="compact" className="text-muted-foreground hover:text-foreground">
-            Save and close
-          </ActionButton>
+          <div className="col-start-2 row-start-1 justify-self-end sm:order-3">
+            <ActionButton action={onSaveClose} doneLabel="Draft saved" failedLabel={failedLabel} variant="plain" size="compact" className="text-muted-foreground hover:text-foreground">
+              Save and close
+            </ActionButton>
+          </div>
         ) : null}
-        {onContinue ? (
-          <ActionButton type="submit" action={onContinue} doneLabel="Saved" failedLabel={failedLabel} variant="primary" size="compact">
-            {continueLabel}
-          </ActionButton>
-        ) : null}
+        <div className="col-start-2 row-start-2 justify-self-end sm:order-4">
+          {primary ??
+            (onContinue ? (
+              <ActionButton type="submit" action={onContinue} doneLabel="Saved" failedLabel={failedLabel} variant="primary" size="compact">
+                {continueLabel}
+              </ActionButton>
+            ) : null)}
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** A short block inside a preview: a quiet heading over a few lines. */
+export function PreviewBlock({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mt-8 first:mt-0">
+      <h3 className="pb-2 text-13 font-medium">{title}</h3>
+      <div className="text-13">{children}</div>
     </div>
   );
 }

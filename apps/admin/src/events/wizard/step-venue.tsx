@@ -1,10 +1,12 @@
 /**
  * D5 step 2 · Venue & rooms: choose the venue, then the rooms this event uses, grouped by zone,
  * each with the venue's capacity and an optional capacity for this event only. Changing the
- * venue clears the chosen rooms (and, once saved, the access rules), so it asks first.
+ * venue clears the chosen rooms (and, once saved, the access rules), so it asks first. Beside
+ * the form, the venue's plan with the chosen rooms filled in and the places they add up to; a
+ * link opens the venue editor for a room that is missing (unsaved choices are saved first).
  */
-import { useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState, type MouseEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useCan } from "../../access/session";
 import type { Room } from "@synan/contracts/rest";
 import type { EventRecord, VenueDetail, VenueRow } from "@synan/mock/command";
@@ -12,7 +14,8 @@ import { Button, Checkbox, Dialog, Field, Select, TextInput, cn, type SelectOpti
 import { formatNumber } from "@synan/ui/data";
 import { ErrorState, LoadingState, Notice, errorCopy, fieldErrors, linkClass, useResource } from "../../kit";
 import { configure } from "../../live/backend";
-import { AsideBlock, StepLayout, StepSection, WizardFooter, focusFirstInvalid, type StepContext, type VenueForm } from "./shared";
+import { StepLayout, StepSection, WizardBar, focusFirstInvalid, type StepContext, type VenueForm } from "./shared";
+import { VenueMap } from "./venue-map";
 
 function fromRecord(record: EventRecord): VenueForm {
   return {
@@ -61,6 +64,7 @@ export function VenueStep({ record, forms, setForm, saved, goto, close, loadVenu
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [pendingVenue, setPendingVenue] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const venues = useResource(() => configure.venues(), []);
   // Venues are an admin's (D-23): an organiser picks one but is not offered to create or draw one.
@@ -153,31 +157,76 @@ export function VenueStep({ record, forms, setForm, saved, goto, close, loadVenu
   const allIds = venue ? venue.rooms.map((room) => room.id) : [];
   const allPicked = allIds.length > 0 && allIds.every((id) => picked.has(id));
 
+  const chosen = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!venue) return map;
+    for (const room of form.rooms) {
+      const base = venue.rooms.find((r) => r.id === room.room_id)?.capacity ?? 0;
+      map.set(room.room_id, room.override.trim() ? Number(room.override) : base);
+    }
+    return map;
+  }, [venue, form.rooms]);
+
+  // The venue editor opens on its Spaces part. Unsaved choices here are saved first, so the
+  // draft really is kept as the link says.
+  const dirty = JSON.stringify(form) !== JSON.stringify(fromRecord(record));
+  const editVenue = async (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty || !form.venue_id) return;
+    event.preventDefault();
+    const to = `/venues/${form.venue_id}?part=spaces`;
+    try {
+      await persist(null);
+      navigate(to);
+    } catch {
+      // The marked fields or the problem notice say what to fix.
+    }
+  };
+
+  const preview = !venue ? (
+    <p className="text-13 text-muted-foreground">
+      {form.venue_id && detail.status === "loading" ? "Loading the venue…" : "Choose a venue to see its rooms here."}
+    </p>
+  ) : (
+    <>
+      <VenueMap venue={venue} chosen={chosen} />
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-12 text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block size-3 bg-foreground" />
+          Chosen for this event
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block size-3 bg-foreground/[0.08]" />
+          Not used
+        </span>
+      </div>
+      <p className="mt-5 text-13">
+        <span className="font-mono tabular-nums">{formatNumber(total)}</span> {total === 1 ? "place" : "places"} across the{" "}
+        <span className="font-mono tabular-nums">{formatNumber(form.rooms.length)}</span> {form.rooms.length === 1 ? "room" : "rooms"} chosen
+        {chosenRow ? ` at ${chosenRow.venue.name}` : ""}.
+      </p>
+      <p className="mt-2 text-12 text-muted-foreground">
+        Each room keeps the capacity set for the venue. Set a lower number for this event when it seats fewer people, for example a
+        cabaret layout. The gates stop entry at that number.
+      </p>
+    </>
+  );
+
   return (
     <StepLayout
-      asideLabel="This event's rooms"
-      aside={
-        <>
-          <AsideBlock title="This event">
-            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-13">
-              <dt className="text-muted-foreground">Venue</dt>
-              <dd className="text-right">{chosenRow?.venue.name ?? "—"}</dd>
-              <dt className="text-muted-foreground">Rooms</dt>
-              <dd className="text-right font-mono tabular-nums">{formatNumber(form.rooms.length)}</dd>
-              <dt className="text-muted-foreground">Places in total</dt>
-              <dd className="text-right font-mono tabular-nums">{formatNumber(total)}</dd>
-            </dl>
-          </AsideBlock>
-          <AsideBlock title="Capacity">
-            <p className="text-12 leading-relaxed text-muted-foreground">
-              Each room keeps the capacity drawn for the venue. Set a lower number here when this event seats fewer people, for
-              example a cabaret layout. The gates stop entry at that number.
-            </p>
-          </AsideBlock>
-        </>
+      label="Venue and rooms"
+      previewLabel="The rooms on the venue map"
+      preview={preview}
+      bar={
+        <WizardBar
+          record={record}
+          onBack={() => goto("basics")}
+          onSaveClose={async () => close(await persist(null))}
+          onContinue={async () => goto("access", (await persist("access")).id)}
+          failedLabel={failure}
+        />
       }
     >
-      <form noValidate aria-label="Venue and rooms" onSubmit={(event: FormEvent) => event.preventDefault()} className="flex flex-col gap-8">
+      <div className="flex flex-col gap-8">
         <StepSection id="venue-where" title="Where">
           {venues.status === "loading" ? <LoadingState label="Loading venues…" className="px-0 py-2 sm:px-0" /> : null}
           {venues.status === "error" ? <ErrorState title="Could not load the venues" error={venues.error} onRetry={() => venues.reload()} className="m-0 sm:m-0" /> : null}
@@ -330,15 +379,24 @@ export function VenueStep({ record, forms, setForm, saved, goto, close, loadVenu
           </StepSection>
         ) : null}
 
-        {problem ? <Notice tone="danger">{problem}</Notice> : null}
+        {venue && venue.rooms.length > 0 ? (
+          <p className="text-12 text-muted-foreground">
+            Can't find a room?{" "}
+            {canEditVenues ? (
+              <>
+                <Link to={`/venues/${venue.venue.id}?part=spaces`} className={linkClass} onClick={(event) => void editVenue(event)}>
+                  Edit the venue
+                </Link>
+                . Your draft is saved.
+              </>
+            ) : (
+              "Ask an admin to add it to the venue. Your draft is saved."
+            )}
+          </p>
+        ) : null}
 
-        <WizardFooter
-          onBack={() => goto("basics")}
-          onSaveClose={async () => close(await persist(null))}
-          onContinue={async () => goto("access", (await persist("access")).id)}
-          failedLabel={failure}
-        />
-      </form>
+        {problem ? <Notice tone="danger">{problem}</Notice> : null}
+      </div>
 
       <Dialog
         open={pendingVenue !== null}

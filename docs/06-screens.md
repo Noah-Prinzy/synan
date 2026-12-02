@@ -267,7 +267,7 @@ correctly on a shift handover. In the Role column, "both" means admin and organi
 | `/admin/venues/new` | D2b New venue | admin | `POST /venues` | `VenueForm` |
 | `/admin/venues/:id` | D3 Spatial editor | admin | `GET /venues/:id`, `PUT /zones`, `PUT /rooms/:id` | `ZoneMap`, `ZonePolygon`, `RoomBlock`, `Sheet`, `DiffView` |
 | `/admin/events` | D4 Events | admin, organiser | `GET /events` | `Table`, `FilterChips`, `Badge` |
-| `/admin/events/new` (+`/:step`) | D5 Wizard | admin, organiser | draft endpoints | `Stepper`, `ReadinessChecklist`, `TierMatrix`, `PassTemplatePreview` |
+| `/admin/events/new` (+`/:step`) | D5 Wizard | admin, organiser | draft endpoints | `StepBar`, `StepLayout`, `WizardBar`, `ReadinessChecklist`, `TierMatrix`, `PassTemplatePreview` |
 | `/admin/events/:id/overview` | D6.1 | both | `GET /events/:id/summary` | `KpiStrip`, `ReadinessChecklist` |
 | `/admin/events/:id/schedule` | D6.2 | both | `GET /events/:id/sessions` | `SessionList`, `Dialog`, `Timestamp` |
 | `/admin/events/:id/rooms` | D6.3 | both | `GET · PUT /events/:id/access-rules` | `TierMatrix`, `RuleDiff`, `DiffView` |
@@ -400,19 +400,49 @@ D3 so a venue is never left with zero zones; `Cancel` returns to the list with t
 storage for the session.
 
 **D3 · Spatial editor `/admin/venues/:id`**
-Canvas with the floor plan as an underlay. Zones list on the left (add, rename, drag to reorder by floor).
-Rooms as drawable rectangles bound to a zone, each with capacity + warn/block thresholds in a right
-sheet. This is the only screen with a drawing mode; it has an explicit `Edit layout` toggle so the
-viewport stays inert day to day. Changes are drafts until `Publish layout`.
+One page in four parts, as tabs kept in the address (`?part=building|spaces|map|gates`; `?edit=1`
+and no part open Spaces; `#gates` opens part 4). The venue map stays beside the left panel in every
+part; only the panel changes (owner's choice, 2026-12-02).
+
+1. **Building:** name, city and time zone (read only), and the floors: rename, add, move up or
+   down, remove when empty.
+2. **Spaces:** zones by floor, their rooms under each, capacity typed in the row. "Add room to
+   <zone>" and "Add zone to <floor>" place the new space in a free spot without drawing. Selecting a
+   room shows its details below the list (name, warn and stop levels, policy).
+3. **Map:** a toolbar above the map (Select, + Zone, + Room, + Gate) with a one-line hint. Select
+   moves and resizes; + Zone draws on empty grid; + Room draws inside a zone; + Gate on a zone or
+   room opens Add gate filled in for it. Arrow keys move, Shift+arrows resize, Delete removes.
+4. **Gates and doors:** the gate list, Add gate, and "Rooms with no door" as one-click buttons
+   that create the door at once. Gates and doors are drawn on the map as small squares: a filled
+   square labelled G1, G2… for a gate into the venue, on its zone's outer edge; an outlined square
+   for a room's door, on the room's bottom edge. The place is worked out from the zone or room (a
+   gate's stored grid position wins when it has one); nothing new is stored. Clicking a marker
+   selects that gate in the list.
+
+A bar fixed to the foot of the page counts the changes not yet published ("Gates and the Command
+Center keep using v3 until you publish"), with Discard and `Publish layout`; publishing shows a
+plain-words summary first and is checked against the version the draft started from. Below 768px
+the lists and fields work; the map is for looking only.
 
 **D4 · Events `/admin/events`**
 Table: title, venue, dates (event-local), state chip, registrations, last edited. Filter by state.
 Row action `Duplicate` is prominent — most events are repeats.
 
 **D5 · Event wizard `/admin/events/new`**
-Five steps: `Basics → Venue & rooms → Access rules → Pass template → Review`. Guarded publish (P-13):
-the final step disables `Publish` and lists unmet requirements inline. Every step is resumable; the
-wizard writes a draft on each step.
+Five steps: `Basics → Venue and rooms → Who may enter → The pass → Review`. Guarded publish (P-13):
+the final step disables `Publish event` and lists unmet requirements inline. Every step is resumable;
+the wizard writes a draft on each step.
+
+Layout (owner's choice, 2026-12-02): a slim step bar (the current step underlined, a tick on finished
+steps, steps not reached yet not clickable; on a phone, numbers only). Each step is split: the form
+on the left and, from 1024px, a live preview on the right that stays in view; below 1024px the
+preview follows the form. The previews: Basics shows the event as the public site will show it,
+updating as you type; Venue and rooms shows a small plan of the venue with the chosen rooms in ink
+and the total places, plus "Can't find a room? Edit the venue", which saves the draft and opens the
+venue editor on Spaces; Who may enter says in one sentence per ticket type which rooms it opens;
+The pass shows the pass as attendees see it; Review says what publishing does, what is missing, and
+the readiness checklist. A bar fixed to the foot of the screen holds the draft-saved time, Back,
+Save and close, and Continue (Publish event on Review); on a phone it takes two rows.
 
 **D6 · Event workspace `/admin/events/:id`**
 Tabs: Overview · Schedule · Rooms & rules · Attendees · Credentials · Staff · Reports · Settings.

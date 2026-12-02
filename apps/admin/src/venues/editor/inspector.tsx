@@ -1,10 +1,11 @@
 /**
- * D3's right sheet: what is selected, in words and numbers. A room shows its name, zone,
+ * D3's selection details, in the left panel of the Spaces and Map parts: what is selected, in
+ * words and numbers. A room shows its name, zone,
  * capacity, the warn and stop thresholds (with the head count each one means), whether it is
  * continuous, and what gates do at the stop threshold. A zone shows its name, floor, size and
  * rooms. With nothing selected, the venue's own facts.
  *
- * Read-only until Edit layout is on; then the same facts become fields, checked as you type.
+ * Read-only when `editing` is off; otherwise the same facts are fields, checked as you type.
  */
 import type { ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -29,6 +30,9 @@ export interface InspectorCommands {
   onDelete: (selection: NonNullable<Selection>) => void;
   onSelect: (selection: Selection) => void;
 }
+
+/** Facts as a ledger: no side padding (the panel has it), a hairline under every row. */
+const KV = "[&_dd]:pr-0 [&_dd]:pl-3 [&_dt]:px-0 [&_dd]:shadow-[inset_0_-1px_0_var(--rule)] [&_dt]:shadow-[inset_0_-1px_0_var(--rule)]";
 
 const digits = (value: string) => value.replace(/[^\d]/g, "").slice(0, 6);
 const whole = (value: string): number | null => (/^\d+$/.test(value.trim()) ? Number(value) : null);
@@ -62,8 +66,8 @@ export function Inspector({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex min-h-8 items-center justify-between gap-2 px-4">
-        <h2 className="truncate py-1.5 text-12 font-medium">{room ? "Room" : zone ? "Zone" : "Venue"}</h2>
+      <header className="flex min-h-8 items-center justify-between gap-2">
+        <h3 className="truncate py-1.5 font-mono text-12 tracking-[0.08em] text-muted-foreground uppercase">{room ? "Selected room" : zone ? "Selected zone" : "The venue"}</h3>
         {room || zone ? (
           <button type="button" onClick={() => commands.onSelect(null)} className="text-11 text-muted-foreground hover:text-foreground">
             Clear selection
@@ -85,7 +89,7 @@ export function Inspector({
 
 function Title({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
   return (
-    <div className="px-4 pt-3 pb-2">
+    <div className="pt-1 pb-2">
       <p className="truncate font-display text-17 leading-snug">{children}</p>
       {meta ? <p className="mt-0.5 text-12 text-muted-foreground">{meta}</p> : null}
     </div>
@@ -118,7 +122,7 @@ function RoomSheet({
       <>
         <Title meta={where}>{room.name.trim() || "Unnamed room"}</Title>
         <KeyValues
-          className=""
+          className={KV}
           rows={[
             ["Capacity", <span className="font-mono tabular-nums">{whole(room.capacity) !== null ? formatNumber(Number(room.capacity)) : "—"}</span>],
             ["Warns at", <Pct pct={room.warn} people={warnPeople} />],
@@ -129,7 +133,7 @@ function RoomSheet({
           ]}
         />
         {Object.keys(errors).length > 0 ? (
-          <ul className="px-4 py-2.5 text-12 text-destructive">
+          <ul className="py-2.5 text-12 text-destructive">
             {Object.entries(errors).map(([field, message]) => (
               <li key={field}>{message}</li>
             ))}
@@ -146,7 +150,7 @@ function RoomSheet({
   }));
 
   return (
-    <div className="flex flex-col gap-4 px-4 pt-3 pb-5">
+    <div className="flex flex-col gap-4 pt-2 pb-2">
       <Field label="Name" id="room-name" error={errors.name}>
         <TextInput value={room.name} maxLength={200} onChange={(event) => set({ name: event.target.value })} />
       </Field>
@@ -229,7 +233,7 @@ function ZoneSheet({
     return (
       <>
         <Title meta={floor?.name}>{zone.name.trim() || "Unnamed zone"}</Title>
-        <KeyValues className="" rows={facts} />
+        <KeyValues className={KV} rows={facts} />
         <RoomLinks rooms={rooms} onSelect={commands.onSelect} />
       </>
     );
@@ -237,7 +241,7 @@ function ZoneSheet({
 
   return (
     <>
-      <div className="flex flex-col gap-4 px-4 pt-3 pb-4">
+      <div className="flex flex-col gap-4 pt-2 pb-4">
         <Field label="Name" id="zone-name" error={errors.name}>
           <TextInput value={zone.name} maxLength={200} onChange={(event) => commands.onZone(zone.id, { name: event.target.value })} />
         </Field>
@@ -249,9 +253,9 @@ function ZoneSheet({
           />
         </Field>
       </div>
-      <KeyValues className="" rows={facts} />
+      <KeyValues className={KV} rows={facts} />
       <RoomLinks rooms={rooms} onSelect={commands.onSelect} />
-      <div className="flex flex-wrap gap-2 px-4 py-3">
+      <div className="flex flex-wrap gap-2 py-3">
         <Button size="compact" variant="secondary" onClick={() => commands.onAddRoom(zone.id)}>
           <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
           Add room
@@ -261,7 +265,7 @@ function ZoneSheet({
           Delete zone
         </Button>
       </div>
-      <p className="px-4 pb-4 text-12 text-muted-foreground">
+      <p className="pb-2 text-12 text-muted-foreground">
         Drag inside the zone to draw a room, or use Add room. Drag the zone by its label to move it with its rooms.
       </p>
     </>
@@ -269,7 +273,7 @@ function ZoneSheet({
 }
 
 function RoomLinks({ rooms, onSelect }: { rooms: DraftRoom[]; onSelect: (selection: Selection) => void }) {
-  if (rooms.length === 0) return <p className="px-4 py-2.5 text-12 text-muted-foreground">No rooms drawn in this zone yet.</p>;
+  if (rooms.length === 0) return <p className="py-2.5 text-12 text-muted-foreground">No rooms drawn in this zone yet.</p>;
   return (
     <ul className="py-1">
       {rooms.map((room) => (
@@ -277,7 +281,7 @@ function RoomLinks({ rooms, onSelect }: { rooms: DraftRoom[]; onSelect: (selecti
           <button
             type="button"
             onClick={() => onSelect({ kind: "room", id: room.id })}
-            className="grid h-7 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 text-left text-13 hover:bg-surface-2 pointer-coarse:h-11"
+            className="grid h-7 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-left text-13 shadow-[inset_0_-1px_0_var(--rule)] hover:bg-surface-2 pointer-coarse:h-11"
           >
             <span className="truncate">{room.name.trim() || "Unnamed room"}</span>
             <span className="font-mono text-11 text-muted-foreground tabular-nums">{whole(room.capacity) !== null ? formatNumber(Number(room.capacity)) : "—"}</span>
@@ -294,7 +298,7 @@ function VenueFacts({ layout, detail, editing }: { layout: Layout; detail: Venue
     <>
       <Title meta={[detail.venue.city, detail.venue.timezone.replace(/_/g, " ")].filter(Boolean).join(" · ")}>{detail.venue.name}</Title>
       <KeyValues
-        className=""
+        className={KV}
         rows={[
           ["Floors", layout.floors.map((f) => f.name).join(", ") || "—"],
           ["Zones", <span className="font-mono tabular-nums">{layout.zones.length}</span>],
@@ -308,7 +312,7 @@ function VenueFacts({ layout, detail, editing }: { layout: Layout; detail: Venue
           ["Grid", <span className="font-mono text-12 tabular-nums">{`${detail.grid.w} × ${detail.grid.h} units`}</span>],
         ]}
       />
-      <p className="px-4 py-3 text-12 text-muted-foreground">
+      <p className="py-3 text-12 text-muted-foreground">
         {editing
           ? "Select a zone or room to change it, or draw a new one on the grid."
           : "Select a zone or room, on the grid or in the list, to see its details."}
