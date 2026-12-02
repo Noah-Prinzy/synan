@@ -78,13 +78,14 @@ Last updated: 2026-12-02.
 
 **Eden's fork, taken in on 2026-12-02 (owner's decision)**
 
-A friend of the owner, Eden, forked the repository as `edengilbertus/synan` and added 12 pull
+A friend of the owner, Eden, forked the repository as `edengilbertus/synan` and added 15 pull
 requests on top of the main line. The owner chose to take all of it: the main line was moved forward
 to the fork's `main` (no work was lost; the fork already held every commit). It adds fixes from an
 audit, operator MFA recovery codes, per-registration answers, a VIP approval queue, a shared
 `packages/scanner-core`, two Expo phone apps (`apps/scanner-mobile`, `apps/attendee-mobile`),
 deployment for a Google Cloud e2-micro server, Vercel, Brevo and a Google Apps Script mail relay,
-database backups, and an admin Gates panel. Pushes go to both repositories: `origin`
+database backups, an admin Gates panel, a Go live action, a Staff directory with an Invite
+staff screen, and shift editing. Pushes go to both repositories: `origin`
 (`Noah-Prinzy/synan`, branch `build/synan-foundations`) and `eden` (`edengilbertus/synan`, `main`).
 
 - This goes past the rule "no new product feature before 5.2": the owner accepted it. The rule
@@ -115,8 +116,8 @@ database backups, and an admin Gates panel. Pushes go to both repositories: `ori
   4. Small follow-ups from the review: a pending staff account whose invitations were cleaned up
      after 30 days cannot be re-invited (take `invited_at` from the audit log in the backfill, or add
      a way to delete a staff account); remove the unused `userInvites.consume`.
-  5. There is no screen in the Admin Command for inviting staff; it can only be done through the
-     API. Build it early in the next round.
+  5. Done by Eden (2026-12-02): the Admin Command now has a Staff directory and an Invite staff
+     screen.
 
 **Design (decision D-37): applied and merged**
 
