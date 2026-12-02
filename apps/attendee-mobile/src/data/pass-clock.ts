@@ -86,3 +86,18 @@ export function selectActiveCode(batch: PortalCodeBatch | null, nowMs: number, s
     shouldPrefetch,
   };
 }
+
+/**
+ * "Checked in at 19:42" once the first entry scan has let the attendee in (`checked_in_at`), in
+ * the event's time zone; the day is added when it was not today there (a multi-day event). Null
+ * until then. Mirrors the web pass (apps/attendee/src/screens/pass.tsx).
+ */
+export function checkedInLabel(checkedInAt: string | null | undefined, timeZone: string, nowMs: number): string | null {
+  if (!checkedInAt) return null;
+  const at = new Date(checkedInAt);
+  if (Number.isNaN(at.getTime())) return null;
+  const zone = timeZone || "UTC";
+  const day = (d: Date) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone }).format(d);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(at);
+  return day(at) === day(new Date(nowMs)) ? `Checked in at ${time}` : `Checked in ${day(at)} at ${time}`;
+}

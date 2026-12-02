@@ -83,7 +83,13 @@ export function credential(eventId: string, p: Partial<Pick<MyCredential, "state
 
 export function registrationItem(
   eventId: string,
-  p: { startsAt?: string | null; state?: MyRegistrationItem["state"]; credentialState?: MyRegistrationItem["credential_state"]; title?: string } = {},
+  p: {
+    startsAt?: string | null;
+    state?: MyRegistrationItem["state"];
+    credentialState?: MyRegistrationItem["credential_state"];
+    title?: string;
+    checkedInAt?: string | null;
+  } = {},
 ): MyRegistrationItem {
   return MyRegistrationItem.parse({
     registration_id: "44444444-4444-4444-8444-444444444444",
@@ -91,7 +97,7 @@ export function registrationItem(
     tier: "ORDINARY",
     state: p.state ?? "confirmed",
     created_at: "2026-11-01T09:00:00.000Z",
-    checked_in_at: null,
+    checked_in_at: p.checkedInAt ?? null,
     zone_presence_consent: false,
     credential_state: p.credentialState === undefined ? "issued" : p.credentialState,
     band_bound: false,

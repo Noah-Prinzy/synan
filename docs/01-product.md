@@ -608,8 +608,10 @@ event's capacity.
 child, or a spouse who shares an address. Such a guest exists only for that registration, with that
 organiser, and cannot sign in. Their pass is held by the manager.
 
-**Arriving.** At the desk, scanning any member's pass opens the whole party. The clerk binds a
-wristband to each member in turn, checking identity where the event requires it. At a perimeter
+**Arriving.** At the desk, the clerk binds a wristband to each member in turn, checking identity
+where the event requires it. Scanning a pass at the desk opens that one member. Opening the whole
+party from any member's pass is intended but not built: the desk has no party view yet, so the
+clerk finds each member by scanning their pass or by name or email. At a perimeter
 gate each person is scanned; the manager's phone steps through the passes it holds. A member who
 arrives late shows their own pass, or is found through the party at the desk. Once wristbands are
 on, nobody needs a phone.

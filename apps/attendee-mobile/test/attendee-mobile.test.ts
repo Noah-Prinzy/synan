@@ -5,7 +5,7 @@ import type { MyCredential, PortalCodeBatch } from "@synan/contracts/rest";
 import { AttendeeApiClient } from "../src/data/api-client";
 import { extractSignInToken, normalizeApiOrigin } from "../src/data/deep-link";
 import { extractTagUid, normalizeNfcUid } from "../src/data/nfc";
-import { bandHintFromCredential, hasLostBand, passDisplayState, selectActiveCode } from "../src/data/pass-clock";
+import { bandHintFromCredential, checkedInLabel, hasLostBand, passDisplayState, selectActiveCode } from "../src/data/pass-clock";
 import { buildQrSvgPath } from "../src/data/qr-matrix";
 import { SecureSessionStore, SqliteAttendeeCache, type SecretStoreDriver, type SqlDriver } from "../src/data/storage";
 import { DARK_PALETTE, LIGHT_PALETTE, resolvePalette } from "../src/theme/tokens";
@@ -224,5 +224,25 @@ describe("SqliteAttendeeCache (real SQLite SQL), SecureSessionStore, NFC, and AP
     expect(a.full_name).toBe("Ada Lovelace");
     expect(b.full_name).toBe("Ada Lovelace");
     expect((await store.read())?.name).toBe("Ada Lovelace");
+  });
+});
+
+describe("Checked in on the pass", () => {
+  // 18:42 UTC is 21:42 in Nairobi (UTC+3, no daylight saving).
+  const at = "2026-12-05T18:42:00.000Z";
+
+  it("is shown only once the first entry scan has set checked_in_at", () => {
+    expect(checkedInLabel(null, "Africa/Nairobi", Date.parse(at))).toBeNull();
+    expect(checkedInLabel(undefined, "Africa/Nairobi", Date.parse(at))).toBeNull();
+    expect(checkedInLabel("not a date", "Africa/Nairobi", Date.parse(at))).toBeNull();
+  });
+
+  it("reads the time in the event's time zone, not the phone's", () => {
+    expect(checkedInLabel(at, "Africa/Nairobi", Date.parse("2026-12-05T19:00:00.000Z"))).toBe("Checked in at 21:42");
+    expect(checkedInLabel(at, "Europe/London", Date.parse("2026-12-05T19:00:00.000Z"))).toBe("Checked in at 18:42");
+  });
+
+  it("adds the day when the check-in was not today at the event (a multi-day event)", () => {
+    expect(checkedInLabel(at, "Africa/Nairobi", Date.parse("2026-12-06T12:00:00.000Z"))).toBe("Checked in Sat 5 Dec at 21:42");
   });
 });

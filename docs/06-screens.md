@@ -123,10 +123,15 @@ line, the statement ("Your pass, Amara." and what it is for, muted), then the co
   the account; without one, the start of the email address. The code **rotates** on a short
   interval (D-05); a thin progress bar shows time to the next code, so the change never looks like
   a glitch.
-- The screen says what the QR is for: `Show this when you arrive to collect your wristband`. Once a
+- The screen says what the QR is for: `Show this at the desk when you arrive to collect your wristband`
+  (the desk reads it with `Scan pass`, D8). Once a
   band is bound, the wristband row moves to the top and the QR folds beneath it as "Arrival code,
   for the entrance and desk", because inside the venue the band is the key (D-11). At an event
   without wristbands (D-32), the QR is the pass at every gate, and the screen says so.
+- Once the first entry scan has let them in, a line under the statement reads `Checked in at 21:42`,
+  in the event's time zone (with the day added when it was not today there). The phone app shows
+  the same line under the event name. It comes from `checked_in_at` in `GET /me/registrations`, so
+  it appears on the next load of the pass, not the moment the gate admits them.
 - Wristband line, one of three: `Bound ••9F3A` (the band's last four characters, never the whole
   UID) with a green dot; `Not bound yet`, with `Bind a band` and where to bind one; or `Reported
   lost`, with `Bind a new band`. Reporting a band lost is on A8.
@@ -479,9 +484,22 @@ leads here.
 - **Find the attendee** with one search field: name, email, pass reference, band number, or a
   band's last four. Results are 56px rows. The search is not written to the address bar. A line
   reminds the clerk to check photo ID.
+- **`Scan pass`** under the search opens the camera (the rear one on a phone or tablet) and reads
+  the QR on the attendee's pass, the rotating code in the portal or the code in the pass email. The
+  desk turns the code into its pass reference and searches for it, then opens the match. Nothing
+  new is sent to the server; the desk does not check the code's signature or time window (that is
+  the gate's job), so the clerk still checks the name. A code that is not a pass says so and the
+  camera keeps looking; a pass for another event finds no one and says the pass may be for another
+  event. A QR reader that types like a keyboard can scan into the search field instead. Reading
+  codes needs the browser's barcode reader: Chrome on Android, macOS or ChromeOS, not Firefox,
+  Safari or Chrome on Windows. Elsewhere the screen says so, and typing always works.
 - **The attendee card:** tier, name, email (or "public visitor"), registration, pass, and band (by
   its last four only), with when they checked in and when their pass was last emailed. A revoked
   pass, a pass under review, or an unconfirmed registration blocks the actions and says why.
+- **Band number:** a USB or Bluetooth reader types the band's number into the field and presses
+  Enter; a clerk without one types the number printed inside the band. On Chrome for Android with
+  NFC, `Tap band` reads the band with the phone itself (Web NFC, D-09): one band per tap, then it
+  binds as a reader's would. The button does not show where the browser cannot read NFC.
 - **Actions:** with no band, `Bind`, either by scanning the band or by a **desk code**: six
   characters, valid 10 minutes, used once, that the attendee types on A5; the screen waits until
   the band is bound. With a band: `Rebind` (a damaged band) and `Lost band` (check photo ID, mark
@@ -587,8 +605,9 @@ by the manual entry field, which also accepts input from a USB or Bluetooth NFC 
 without wristbands it needs only a camera, so any phone can run it (D-32).
 
 The scanner adapts to its gate (D-11). At an event without wristbands, every gate opens on the
-camera viewfinder (D-32). At a **perimeter** gate or desk it opens on the camera
-viewfinder for QR codes, with wristband tap alongside. At an **interior** gate there is no viewfinder:
+camera viewfinder (D-32). At a **perimeter** gate it opens on the camera
+viewfinder for QR codes, with wristband tap alongside. The Gate Scanner has no desk mode: the
+wristband desk is the Admin Command's D8, which reads passes and bands itself. At an **interior** gate there is no viewfinder:
 the screen is a tap target, and a QR shown to it is answered with `Use your wristband`.
 
 ### 3.1 Route map

@@ -342,7 +342,15 @@ export const mockBackend: Backend = {
   // The demo attendee holds one pass.
   passChoices() {
     const { detail } = portal.passEvent();
-    return [{ eventId: detail.id, title: detail.title, startsAt: detail.starts_at, timezone: detail.timezone }];
+    return [
+      {
+        eventId: detail.id,
+        title: detail.title,
+        startsAt: detail.starts_at,
+        timezone: detail.timezone,
+        checkedInAt: portal.registration(detail.id)?.checked_in_at ?? null,
+      },
+    ];
   },
   selectPass() {},
   initialCodes: getCodes,

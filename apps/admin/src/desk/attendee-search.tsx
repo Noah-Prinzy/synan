@@ -110,6 +110,7 @@ export function SearchResults({
   search,
   tooShort,
   query,
+  fromScan = false,
   eventTitle,
   listId,
   activeIndex,
@@ -121,6 +122,8 @@ export function SearchResults({
   search: SearchState;
   tooShort: boolean;
   query: string;
+  /** The search is a pass read by "Scan pass", not text the clerk typed. */
+  fromScan?: boolean;
   eventTitle: string;
   listId: string;
   activeIndex: number;
@@ -170,11 +173,25 @@ export function SearchResults({
         <div className={cn("py-8", GUTTER_X)}>
           <h2 className="font-display text-21 leading-tight">Who's next?</h2>
           <p className="mt-2 max-w-100 text-13 leading-relaxed text-muted-foreground">
-            Type part of their name, their email, or a pass or band number. Results appear as you type; Enter opens the first one.
+            Scan their pass, or type part of their name, their email, or a pass or band number. Results appear as you type; Enter
+            opens the first one.
           </p>
         </div>
       ) : tooShort ? (
         <p className={cn("py-6 text-13 text-muted-foreground", GUTTER_X)}>Keep typing: two letters or more.</p>
+      ) : items && items.length === 0 && !search.loading && search.forQuery === q && fromScan ? (
+        <div className={cn("py-8", GUTTER_X)}>
+          <h2 className="font-display text-21 leading-tight">No pass here matches that code</h2>
+          <p className="mt-2 max-w-100 text-13 leading-relaxed text-muted-foreground">
+            Only {eventTitle} is searched here: the pass may be for another event. Check the event name on their pass, or find them by
+            name or email.
+          </p>
+          <div className="mt-4">
+            <Button variant="secondary" size="sm" onClick={onClear}>
+              Clear the search
+            </Button>
+          </div>
+        </div>
       ) : items && items.length === 0 && !search.loading && search.forQuery === q ? (
         <div className={cn("py-8", GUTTER_X)}>
           <h2 className="font-display text-21 leading-tight">No one matches “{q}”</h2>

@@ -35,6 +35,8 @@ export type PassChoice = {
   title: string;
   startsAt: string | null;
   timezone: string;
+  /** First admission at this event (the first entry scan), or null until then. */
+  checkedInAt?: string | null;
 };
 
 /** A8: the signed-in person (GET /me). `email` is the sign-in address this device already knows. */

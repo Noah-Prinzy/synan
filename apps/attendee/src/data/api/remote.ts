@@ -62,7 +62,13 @@ function bandHint(credential: MyCredential): string | null {
 function toChoices(items: MyRegistrationItem[]): PassChoice[] {
   return items
     .filter((item) => item.state !== "cancelled" && item.credential_state !== null)
-    .map((item) => ({ eventId: item.event.id, title: item.event.title, startsAt: item.event.starts_at, timezone: item.event.timezone }))
+    .map((item) => ({
+      eventId: item.event.id,
+      title: item.event.title,
+      startsAt: item.event.starts_at,
+      timezone: item.event.timezone,
+      checkedInAt: item.checked_in_at,
+    }))
     .sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? ""));
 }
 

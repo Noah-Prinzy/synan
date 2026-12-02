@@ -20,8 +20,8 @@
  * the second-factor prompt, and the reward after a completed action.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { WifiOff } from "lucide-react";
-import { Field, Select, cn } from "@synan/ui/components";
+import { ScanLine, WifiOff } from "lucide-react";
+import { Button, Field, Select, cn } from "@synan/ui/components";
 import { SignalShape, formatNumber } from "@synan/ui/data";
 import type { CommandEvent, DeskInventory, DeskRegistration } from "@synan/mock/command";
 import { EmptyState, EventStateChip, GUTTER_X, LoadingState, Notice, PageHeader, useDocumentTitle, useResource, type Resource } from "../kit";
@@ -33,6 +33,8 @@ import { useDeskSearch } from "./use-desk-search";
 import { displayName, plural } from "./copy";
 import { desk, deskIsMock } from "./desk-api";
 import { DeskDevPanel } from "./dev-panel";
+import { PassCamera } from "./pass-camera";
+import { passQueryFromScan } from "./pass-code";
 import { StepUpProvider } from "./step-up";
 import { track, useOffline } from "./use-online";
 
@@ -76,11 +78,33 @@ function Desk({ event, events, onSelectEvent }: { event: CommandEvent; events: C
   // New results: nothing highlighted until the clerk moves.
   useEffect(() => setActiveIndex(-1), [search.items]);
 
+  // "Scan pass": the camera is open under the search; `fromScan` while the search is a scanned pass.
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [fromScan, setFromScan] = useState(false);
+
   const changeQuery = (next: string) => {
+    // A QR reader that types like a keyboard sends the whole code: search for the pass it names.
+    const scan = passQueryFromScan(next);
+    if (scan.ok) return foundPass(scan.query);
     setQuery(next);
+    setFromScan(false);
     enterEarly.current = false;
     // Typing a new name means the next person: close the one on screen.
     if (selected) setSelected(null);
+  };
+
+  // A pass was read: search for it and open the match as soon as it arrives.
+  const foundPass = (reference: string) => {
+    setCameraOpen(false);
+    // The same pass again, its results already on screen: open it now (no new search will run).
+    if (reference === query.trim() && current && search.items?.[0]) {
+      setFromScan(true);
+      return pick(search.items[0], true);
+    }
+    setQuery(reference);
+    setFromScan(true);
+    if (selected) setSelected(null);
+    enterEarly.current = true;
   };
 
   const pick = (row: DeskRegistration, viaKeyboard: boolean) => {
@@ -193,6 +217,22 @@ function Desk({ event, events, onSelectEvent }: { event: CommandEvent; events: C
                 enterEarly.current = true;
               }}
             />
+            {cameraOpen ? (
+              <PassCamera
+                onFound={foundPass}
+                onClose={() => {
+                  setCameraOpen(false);
+                  searchInput.current?.focus();
+                }}
+              />
+            ) : (
+              <div>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setCameraOpen(true)}>
+                  <ScanLine size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Scan pass
+                </Button>
+              </div>
+            )}
             {/* On one column, an open attendee needs the room more than the reminder does. */}
             <PhotoIdReminder className={cn(selected && "max-lg:hidden")} />
           </div>
@@ -215,6 +255,7 @@ function Desk({ event, events, onSelectEvent }: { event: CommandEvent; events: C
               search={search}
               tooShort={tooShort}
               query={query}
+              fromScan={fromScan}
               eventTitle={event.title}
               listId={listId}
               activeIndex={activeIndex}

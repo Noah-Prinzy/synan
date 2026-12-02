@@ -97,7 +97,7 @@ function InviteAside({ preview, done = false }: { preview: InvitationPreview | n
   const steps = [
     "Accept, and we email you a code for the entrance. Nothing to print.",
     "Sign in with the same address to keep your pass on your phone.",
-    "At the entrance, show either to collect your wristband. From then on, the wristband opens every door you're allowed through.",
+    "At the registration desk, show either to collect your wristband. From then on, the wristband opens every door you're allowed through.",
   ];
   return (
     <aside

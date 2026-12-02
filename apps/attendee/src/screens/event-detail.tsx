@@ -16,7 +16,7 @@ import { useSession } from "../data/auth";
 const faq = [
   {
     q: "Do I need to print my pass?",
-    a: "No. Your pass lives on your phone. Show it at the entrance to collect your wristband; from then on the wristband opens every door.",
+    a: "No. Your pass lives on your phone. Show it at the registration desk when you arrive to collect your wristband; from then on the wristband opens every door.",
   },
   {
     q: "What if I don't have a wristband yet?",

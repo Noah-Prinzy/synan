@@ -142,6 +142,26 @@ describe("the pass switch", () => {
     expect(backend.passChoices().map((c) => c.title)).toEqual(["Soonest", "Later"]);
   });
 
+  it("carries when each pass was checked in, for the pass's \"Checked in at\" line", async () => {
+    signIn();
+    server((r) =>
+      r.path === "/me/registrations"
+        ? json({
+            items: [
+              registrationItem(EVENT_A, { startsAt: "2026-12-05T09:00:00.000Z", title: "Soonest", checkedInAt: "2026-12-05T18:42:00.000Z" }),
+              registrationItem(EVENT_B, { startsAt: "2026-12-20T09:00:00.000Z", title: "Later" }),
+            ],
+          })
+        : holder(r),
+    );
+    const backend = createApiBackend("http://api.test");
+    await backend.loadPass();
+    expect(backend.passChoices().map((c) => [c.title, c.checkedInAt])).toEqual([
+      ["Soonest", "2026-12-05T18:42:00.000Z"],
+      ["Later", null],
+    ]);
+  });
+
   it("shows the API's current pass when nothing was chosen", async () => {
     signIn();
     const requests = server(holder);

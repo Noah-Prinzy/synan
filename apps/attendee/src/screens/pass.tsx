@@ -38,7 +38,7 @@ const toneFor: Record<CredentialState, BadgeTone> = {
 
 const descriptionFor: Record<CredentialState, string> = {
   READY: "Your wristband is your key inside the venue. Tap it at every door.",
-  "NOT YET BOUND": "Show this when you arrive to collect your wristband.",
+  "NOT YET BOUND": "Show this at the desk when you arrive to collect your wristband.",
   "UNDER REVIEW":
     "Your pass is on hold while staff check a recent scan. Go to the nearest desk; doors will not open for this pass until it is cleared.",
   REVOKED: "This pass was cancelled. Ask at the desk for a replacement.",
@@ -120,6 +120,22 @@ function NextCodeRule({ leftMs, ttlMs, codeKey }: { leftMs: number; ttlMs: numbe
         </span>
       </p>
     </div>
+  );
+}
+
+/**
+ * Once the first entry scan has let them in: the time, in the event's time zone. The day is added
+ * only when it was not today there, for an event that runs over several days.
+ */
+function CheckedIn({ at, timezone }: { at: string; timezone: string }) {
+  const sameDay = formatDay(at, timezone) === formatDay(new Date().toISOString(), timezone);
+  return (
+    <p className="-mt-3 flex items-center gap-2 text-15 text-muted-foreground">
+      <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
+      <span>
+        Checked in {sameDay ? null : <>{formatDay(at, timezone)} </>}at <span className="font-mono text-foreground">{formatTime(at, timezone)}</span>
+      </span>
+    </p>
   );
 }
 
@@ -254,8 +270,11 @@ export function PassTicket({
   liveChange = false,
   onNotice,
   before,
+  checkedInAt = null,
 }: {
   pass: Pass;
+  /** First admission at this event, or null until then: "Checked in at 19:42". */
+  checkedInAt?: string | null;
   online?: boolean;
   liveChange?: boolean;
   onNotice?: (message: string) => void;
@@ -292,6 +311,7 @@ export function PassTicket({
       <h1 className="type-statement -mt-2 max-w-[14em] text-center max-md:text-28 short-landscape:sr-only">
         {title} <span className="text-muted-foreground">{more}</span>
       </h1>
+      {checkedInAt ? <CheckedIn at={checkedInAt} timezone={pass.event.timezone} /> : null}
 
       <div className="flex w-full max-w-110 flex-col items-center gap-6">
       {before}
@@ -453,6 +473,7 @@ export default function Pass() {
             liveChange={pass.state !== firstState.current.get(pass.eventId)}
             onNotice={showNotice}
             before={passSwitch}
+            checkedInAt={choices.find((choice) => choice.eventId === pass.eventId)?.checkedInAt ?? null}
           />
         </div>
         <p role="status" className="mx-auto mt-3 min-h-5 w-full max-w-110 text-center text-15 text-muted-foreground">

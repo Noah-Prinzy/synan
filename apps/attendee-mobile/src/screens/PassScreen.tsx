@@ -7,7 +7,7 @@ import type { MyCredential, MyRegistrationItem } from "@synan/contracts/rest";
 import { ActionButton, EmptyBlock, LoadingBlock, NoticeBanner, StatusPill, TonalPanel } from "../components/Primitives";
 import { QrPassCode } from "../components/QrPassCode";
 import { AttendeeApiError, type AttendeeApiClient } from "../data/api-client";
-import { bandHintFromCredential, hasLostBand, passDisplayState, selectActiveCode } from "../data/pass-clock";
+import { bandHintFromCredential, checkedInLabel, hasLostBand, passDisplayState, selectActiveCode } from "../data/pass-clock";
 import type { CachedCodeBatch, SqliteAttendeeCache, StoredAttendeeSession } from "../data/storage";
 import { MONO_FONT, passStateStyle, TIER_LABEL, type AttendeePalette } from "../theme/tokens";
 
@@ -315,6 +315,8 @@ export function PassScreen({
   const passChoices = registrations.filter((r) => r.state !== "cancelled" && r.credential_state !== null);
   const holderName = session.name || session.email.split("@")[0] || session.email;
   const remainingSec = Math.ceil(activeSnap.remainingMs / 1000);
+  const thisRegistration = registrations.find((r) => r.event.id === credential.event_id);
+  const checkedIn = thisRegistration ? checkedInLabel(thisRegistration.checked_in_at, thisRegistration.event.timezone, nowMs) : null;
 
   return (
     <ScrollView
@@ -377,6 +379,11 @@ export function PassScreen({
             {holderName}
             {credential.event?.venue_name ? ` · ${credential.event.venue_name}` : ""}
           </Text>
+          {checkedIn ? (
+            <Text accessibilityRole="text" style={{ color: palette.foreground, fontSize: 15 }}>
+              {checkedIn}
+            </Text>
+          ) : null}
         </View>
 
         {isUsableCredential ? (
