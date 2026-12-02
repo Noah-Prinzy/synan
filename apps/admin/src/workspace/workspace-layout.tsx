@@ -7,10 +7,10 @@
  * The event and its venue are loaded once here and handed to the tabs (`useWorkspaceEvent`).
  * States: loading, not found, error with retry.
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link, Outlet, useNavigate, useParams } from "react-router-dom";
 import { Radio } from "lucide-react";
-import { Button, buttonClass } from "@synan/ui/components";
+import { Button, Dialog, buttonClass } from "@synan/ui/components";
 import type { EventRecord } from "@synan/mock/command";
 import {
   BackLink,
@@ -18,9 +18,11 @@ import {
   ErrorState,
   EventStateChip,
   LoadingState,
+  Notice,
   PageHeader,
   RouteTabs,
   errorCode,
+  errorCopy,
   formatDateRange,
   useResource,
   zoneLabel,
@@ -105,54 +107,110 @@ export default function EventWorkspace() {
 }
 
 function WorkspaceHeader({ value }: { value: WorkspaceValue }) {
-  const { event, venue } = value;
+  const { event, venue, replace } = value;
   const navigate = useNavigate();
-  const { event: selected, events, selectEvent } = useCommand();
+  const can = useCan();
+  const { event: selected, events, selectEvent, refreshEvents } = useCommand();
+  const [liveDialog, setLiveDialog] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const watchable = selected?.id !== event.id && (events?.some((e) => e.id === event.id) ?? false);
   const venueName = venue.status === "ready" ? (venue.data?.venue.name ?? null) : null;
 
+  const goLive = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const record = await configure.transitionEvent(event.id, "live");
+      await refreshEvents().catch(() => undefined);
+      selectEvent(record.id);
+      replace(record);
+      setLiveDialog(false);
+    } catch (error) {
+      const copy = errorCopy(error);
+      setProblem(copy.code === "CONFLICT" ? "This event's state changed meanwhile. Reload to see its current state." : `${copy.title}. ${copy.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <PageHeader
-      code="D6"
-      back={<BackLink to="/events">Events</BackLink>}
-      title={event.title || "Untitled event"}
-      meta={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <EventStateChip state={event.state} />
-          <span aria-hidden="true">·</span>
-          <span>{event.venue_id ? (venueName ?? "…") : "No venue yet"}</span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono text-12 tabular-nums">{formatDateRange(event.starts_at, event.ends_at, event.timezone)}</span>
-          <span className="text-12">({zoneLabel(event.timezone)})</span>
-        </span>
-      }
-      actions={
-        <>
-          {watchable ? (
-            <Button
-              variant="quiet"
-              size="compact"
-              onClick={() => {
-                selectEvent(event.id);
-                navigate("/");
-              }}
-            >
-              <Radio size={14} strokeWidth={1.5} aria-hidden="true" />
-              Watch in Command Center
+    <>
+      <PageHeader
+        code="D6"
+        back={<BackLink to="/events">Events</BackLink>}
+        title={event.title || "Untitled event"}
+        meta={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <EventStateChip state={event.state} />
+            <span aria-hidden="true">·</span>
+            <span>{event.venue_id ? (venueName ?? "…") : "No venue yet"}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-12 tabular-nums">{formatDateRange(event.starts_at, event.ends_at, event.timezone)}</span>
+            <span className="text-12">({zoneLabel(event.timezone)})</span>
+          </span>
+        }
+        actions={
+          <>
+            {watchable ? (
+              <Button
+                variant="quiet"
+                size="compact"
+                onClick={() => {
+                  selectEvent(event.id);
+                  navigate("/");
+                }}
+              >
+                <Radio size={14} strokeWidth={1.5} aria-hidden="true" />
+                Watch in Command Center
+              </Button>
+            ) : null}
+            {event.state === "published" && can("events.edit") ? (
+              <Button
+                variant="primary"
+                size="compact"
+                onClick={() => {
+                  setProblem(null);
+                  setLiveDialog(true);
+                }}
+              >
+                <Radio size={14} strokeWidth={1.5} aria-hidden="true" />
+                Go live
+              </Button>
+            ) : null}
+            {event.state === "closed" || event.state === "archived" ? (
+              <Link to={`/events/${event.id}/summary`} className={buttonClass("secondary", "compact")}>
+                Event summary
+              </Link>
+            ) : null}
+            {event.state === "draft" ? (
+              <Link to={`/events/new/${event.wizard_step}?draft=${event.id}`} className={buttonClass("primary", "compact")}>
+                Continue setup
+              </Link>
+            ) : null}
+          </>
+        }
+      />
+
+      <Dialog
+        open={liveDialog}
+        onClose={() => !busy && setLiveDialog(false)}
+        width="sm"
+        title={`Open doors for ${event.title || "this event"}?`}
+        description="Gates begin admitting attendees immediately, and live counts, room occupancy and alerts start in the Command Center."
+        footer={
+          <>
+            <Button variant="secondary" size="compact" disabled={busy} onClick={() => setLiveDialog(false)}>
+              Cancel
             </Button>
-          ) : null}
-          {event.state === "closed" || event.state === "archived" ? (
-            <Link to={`/events/${event.id}/summary`} className={buttonClass("secondary", "compact")}>
-              Event summary
-            </Link>
-          ) : null}
-          {event.state === "draft" ? (
-            <Link to={`/events/new/${event.wizard_step}?draft=${event.id}`} className={buttonClass("primary", "compact")}>
-              Continue setup
-            </Link>
-          ) : null}
-        </>
-      }
-    />
+            <Button variant="primary" size="compact" disabled={busy} onClick={() => void goLive()}>
+              {busy ? "Opening…" : "Go live"}
+            </Button>
+          </>
+        }
+      >
+        {problem ? <Notice tone="danger" className="mx-5 my-4">{problem}</Notice> : null}
+      </Dialog>
+    </>
   );
 }
