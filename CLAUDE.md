@@ -91,8 +91,8 @@ staff screen, and shift editing. Pushes go to both repositories: `origin`
 - This goes past the rule "no new product feature before 5.2": the owner accepted it. The rule
   still holds for anything further.
 - Checked on taking it in: install and typecheck pass on every package, including the two phone
-  apps; no real secrets are committed. Not yet checked: the test suites, the end-to-end journeys,
-  and a second look at the sign-in and secrets changes (MFA recovery codes,
+  apps; no real secrets are committed. On 2026-12-02 every test suite and the end-to-end journeys
+  passed on the laptop. Not yet checked: the API on a real PostgreSQL server, and a second look at the sign-in and secrets changes (MFA recovery codes,
   `packages/db/src/secrets.ts`), which the rules above require. Do these next. — Axel
 
 **Roadmap step 5.1, "every change is checked automatically": done**

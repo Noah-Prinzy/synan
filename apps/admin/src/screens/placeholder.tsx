@@ -1,8 +1,8 @@
 /**
- * An honest placeholder: which screen this is, that it is not built, what it will do,
- * and what it will read. No mock data dressed up as a screen.
+ * An honest placeholder: which screen this is, that it is coming, what it will offer and where
+ * to go meanwhile. No mock data dressed up as a screen.
  */
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { GUTTER_X, PageHeader, linkClass } from "../kit";
 import { SCREENS, type ScreenId } from "../routes";
 
@@ -11,59 +11,59 @@ export function ScreenHeader({ code, title, children }: { code: string; title: s
   return <PageHeader code={code} title={title} actions={children} />;
 }
 
+/**
+ * What an operator reads on a screen that is not built yet: what it will offer, in plain words,
+ * and where the same work can be done today. Never routes, endpoints or spec references: those
+ * belong in `routes.ts` and docs/06, not in front of an operator.
+ */
+const COMING: Partial<Record<ScreenId, { will: string; meanwhile: string; to: string; label: string }>> = {
+  reports: {
+    will: "Every report across your events in one place, ready to download.",
+    meanwhile: "Each event has its own reports and a one-page summary with downloads.",
+    to: "/events",
+    label: "Open an event",
+  },
+  eventReport: {
+    will: "Charts for one event: entries, rooms, gates and alerts over time.",
+    meanwhile: "The event's summary page already has its figures and the Excel workbook.",
+    to: "/events",
+    label: "Open an event",
+  },
+  settings: {
+    will: "Your organisation's details, email, connections to other services, data retention and the audit log.",
+    meanwhile: "An event's own settings (time zone, capacity, retention) are on its Settings tab.",
+    to: "/events",
+    label: "Open an event",
+  },
+};
+
 export function Placeholder({ id }: { id: ScreenId }) {
   const screen = SCREENS[id];
-  const params = useParams();
-  const [search] = useSearchParams();
-  const context = [
-    ...Object.entries(params).filter(([, value]) => value),
-    ...[...search.entries()],
-  ];
+  const coming = COMING[id];
   return (
     <div className="min-h-full pb-8">
-      <PageHeader
-        code={screen.code}
-        title={screen.title}
-        meta={
-          <span className="inline-flex items-baseline gap-2">
-            <svg viewBox="0 0 8 8" aria-hidden="true" className="size-2 shrink-0 self-center text-muted-foreground">
-              <rect x="1.5" y="1.5" width="5" height="5" fill="none" stroke="currentColor" />
-            </svg>
-            Not built yet. This route exists so links and handovers resolve; the screen comes in a later phase.
-          </span>
-        }
-      />
-      <div className={`py-6 ${GUTTER_X}`}>
-        <dl className="grid max-w-240 grid-cols-[7rem_minmax(0,1fr)] bg-surface px-5 py-2 text-13 shadow-depth sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <Row label="Will do">{screen.purpose}</Row>
-          <Row label="Reads">
-            <span className="font-mono text-12">{screen.data}</span>
-          </Row>
-          {context.length > 0 ? (
-            <Row label="Opened with">
-              <span className="font-mono text-12">
-                {context.map(([key, value]) => `${key} = ${value}`).join(" · ")}
-              </span>
-            </Row>
+      <PageHeader code={screen.code} title={screen.title} meta="Coming soon." />
+      <div className={`flex max-w-160 flex-col gap-3 py-6 text-13 ${GUTTER_X}`}>
+        {coming ? (
+          <>
+            <p>{coming.will}</p>
+            <p className="text-muted-foreground">{coming.meanwhile}</p>
+          </>
+        ) : (
+          <p>This page is not ready yet.</p>
+        )}
+        <p className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+          {coming ? (
+            <Link to={coming.to} className={linkClass}>
+              {coming.label}
+            </Link>
           ) : null}
-          <Row label="Spec">docs/06-screens.md §2.3, {screen.code}</Row>
-        </dl>
-        <p className="mt-6 text-13">
           <Link to="/" className={linkClass}>
             Back to the Command Center
           </Link>
         </p>
       </div>
     </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <>
-      <dt className="py-3 pr-4 text-12 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 py-3">{children}</dd>
-    </>
   );
 }
 

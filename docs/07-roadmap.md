@@ -13,9 +13,11 @@ recovery codes, per-registration answers, a VIP approval queue, `packages/scanne
 phone apps (Gate Scanner and Attendee Pass), cloud deployment (Google Cloud e2-micro, Vercel, Brevo
 mail, a Google Apps Script relay, backups, health probes), an admin Gates panel, a Go live action, a Staff directory with an Invite staff
 screen, and shift editing. Verified:
-install and typecheck pass on every package. **Not verified:** the test suites, the end-to-end
-journeys, the phone apps on a device, any deployment, and the independent review of the sign-in
-and secrets changes. The tables below predate this and do not yet include it. — Axel
+install and typecheck pass on every package; on 2026-12-02 every package's test suite passed on a
+laptop (1,061 tests, 12 skipped; the API's 448 also on the in-process PostgreSQL stand-in) and the
+end-to-end journeys passed (33, 2 skipped). **Not verified:** the API on a real PostgreSQL server,
+the phone apps on a device, any deployment, and the independent review of the sign-in and secrets
+changes. The tables below predate this and do not yet include it. — Axel
 
 Last updated: 2026-11-24, at commit `f4dbeba` plus uncommitted work in the tree (the Command
 Center map, the alert notice, the rail and phone menu, and two new colour tokens).

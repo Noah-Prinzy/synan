@@ -278,7 +278,7 @@ function JobState({ row }: { row: ReportRow }) {
           Download
         </a>
       ) : (
-        <span title="The mock builds no file; the API returns a signed, short-lived link here.">Ready (mock: no file)</span>
+        <span title="Sample data makes no file. On the live system this is a download link.">Ready (sample data: no file)</span>
       )}
     </span>
   );

@@ -167,7 +167,7 @@ function JobState({ row, timeZone }: { row: Row | undefined; timeZone: string })
           Download
         </a>
       ) : (
-        <span title="The mock builds no file; the API returns a signed, short-lived link here.">Ready (mock: no file)</span>
+        <span title="Sample data makes no file. On the live system this is a download link.">Ready (sample data: no file)</span>
       )}
       <span className="font-mono text-12 text-muted-foreground tabular-nums">{formatClock(row.created_at, timeZone, { seconds: false })}</span>
     </span>
