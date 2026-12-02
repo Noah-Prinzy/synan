@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { TokenPair } from "@synan/contracts/rest";
 import { loadConfig } from "../src/config.js";
-import { BrevoMailer } from "../src/lib/mailer.js";
+import { BrevoMailer, WebhookMailer } from "../src/lib/mailer.js";
 import { bootstrapAdmin } from "../src/tasks/bootstrap-admin.js";
 import { startHarness } from "./helpers.js";
 
@@ -77,6 +77,93 @@ describe("deployment readiness", () => {
     expect(() => loadConfig({ ...base, BREVO_API_KEY: "test-key" }, [])).toThrow(/MAIL_FROM_EMAIL must be a valid email/);
     const ok = loadConfig({ ...base, BREVO_API_KEY: "test-key", MAIL_FROM_EMAIL: "ops@example.test", MAIL_FROM_NAME: "Synan" }, []);
     expect(ok).toMatchObject({ mailTransport: "brevo", mailFromEmail: "ops@example.test", mailFromName: "Synan" });
+  });
+
+  it("WebhookMailer sends JSON over HTTPS and scrubs HTTP or payload rejections", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const okFetch = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+
+    const testSecret = "a".repeat(24);
+    const mailer = new WebhookMailer({
+      url: "https://script.google.com/macros/s/test-deploy/exec",
+      secret: testSecret,
+      fromName: "Synan",
+      fetchImpl: okFetch,
+    });
+    await mailer.send({
+      to: "guest@example.test",
+      subject: "Sign in",
+      text: "Hello",
+      tag: "auth.link",
+      idempotencyKey: "outbox-456",
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://script.google.com/macros/s/test-deploy/exec");
+    expect((calls[0]!.init.headers as Record<string, string>)["x-synan-mail-secret"]).toBe(testSecret);
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
+      secret: testSecret,
+      to: "guest@example.test",
+      subject: "Sign in",
+      text: "Hello",
+      fromName: "Synan",
+      tag: "auth.link",
+      idempotencyKey: "outbox-456",
+    });
+
+    // Apps Script returns HTTP 200 with { ok: false, code } when rejecting a bad secret.
+    const rejected = new WebhookMailer({
+      url: "https://script.google.com/macros/s/test-deploy/exec",
+      secret: testSecret,
+      fromName: "Synan",
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ ok: false, code: "unauthorized", detail: "guest@example.test" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch,
+    });
+    await expect(
+      rejected.send({ to: "guest@example.test", subject: "x", text: "y", tag: "auth.link" }),
+    ).rejects.toThrow("webhook mail rejected (unauthorized)");
+  });
+
+  it("validates MAIL_TRANSPORT=webhook settings in loadConfig", () => {
+    const base = {
+      NODE_ENV: "production",
+      ACCESS_TOKEN_PRIVATE_JWK: "{}",
+      REPO: "postgres",
+      DATABASE_URL: "postgres://api@db/app",
+      DATABASE_VAULT_URL: "postgres://vault@db/app",
+      DATABASE_SCAN_URL: "postgres://scan@db/app",
+      DB_DATA_KEYS: "k1:AAAA",
+      DB_BLIND_INDEX_KEYS: "bi1:AAAA",
+      ADMIN_APP_URL: "https://app.example.test/admin",
+      SCANNER_APP_URL: "https://app.example.test/scan",
+      ATTENDEE_APP_ORIGIN: "https://app.example.test",
+      API_PUBLIC_ORIGIN: "https://api.example.test",
+      ALLOWED_ORIGINS: "https://app.example.test",
+      MAIL_TRANSPORT: "webhook",
+    };
+    const testSecret = "a".repeat(20);
+    expect(() => loadConfig(base, [])).toThrow(/MAIL_WEBHOOK_URL is required/);
+    expect(() => loadConfig({ ...base, MAIL_WEBHOOK_URL: "https://script.google.com/macros/s/x/exec", MAIL_WEBHOOK_SECRET: "short" }, [])).toThrow(
+      /MAIL_WEBHOOK_SECRET/,
+    );
+    expect(() =>
+      loadConfig({ ...base, MAIL_WEBHOOK_URL: "http://relay.example.test/send", MAIL_WEBHOOK_SECRET: testSecret }, []),
+    ).toThrow(/https:\/\//);
+    const ok = loadConfig(
+      { ...base, MAIL_WEBHOOK_URL: "https://script.google.com/macros/s/x/exec", MAIL_WEBHOOK_SECRET: testSecret },
+      [],
+    );
+    expect(ok).toMatchObject({
+      mailTransport: "webhook",
+      mailWebhookUrl: "https://script.google.com/macros/s/x/exec",
+      mailFromName: "Synan",
+    });
   });
 
   it("exposes /healthz and /readyz (returning 503 when the database ping fails)", async () => {

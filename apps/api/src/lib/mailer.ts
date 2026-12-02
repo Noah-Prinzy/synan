@@ -94,3 +94,69 @@ export class BrevoMailer implements Mailer {
     }
   }
 }
+
+export interface WebhookMailerOptions {
+  url: string;
+  secret: string;
+  fromName: string;
+  /** Injectable for unit tests. */
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * Transactional email over a secret-authenticated HTTPS webhook (e.g. a Google Apps Script
+ * Web App backed by MailApp.sendEmail, or a custom relay over port 443). Sends the shared secret
+ * in both `x-synan-mail-secret` and the JSON payload (Google Apps Script `doPost` exposes only
+ * the request body, not custom headers). Never logs secrets or recipient addresses.
+ */
+export class WebhookMailer implements Mailer {
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(private readonly opts: WebhookMailerOptions) {
+    this.fetchImpl = opts.fetchImpl ?? globalThis.fetch;
+  }
+
+  async send(msg: MailMessage): Promise<void> {
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      accept: "application/json",
+      "x-synan-mail-secret": this.opts.secret,
+    };
+    if (msg.idempotencyKey) headers["x-synan-idempotency-key"] = msg.idempotencyKey;
+
+    const res = await this.fetchImpl(this.opts.url, {
+      method: "POST",
+      redirect: "follow",
+      headers,
+      body: JSON.stringify({
+        secret: this.opts.secret,
+        to: msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        fromName: this.opts.fromName,
+        tag: msg.tag,
+        ...(msg.idempotencyKey ? { idempotencyKey: msg.idempotencyKey } : {}),
+      }),
+    });
+
+    const contentType = res.headers.get("content-type") ?? "";
+    let body: { ok?: unknown; code?: unknown } | null = null;
+    if (contentType.includes("json")) {
+      try {
+        body = (await res.json()) as { ok?: unknown; code?: unknown };
+      } catch {
+        body = null;
+      }
+    }
+
+    const safeCode =
+      typeof body?.code === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(body.code) ? ` (${body.code})` : "";
+
+    if (!res.ok) {
+      throw new Error(`webhook mail failed: HTTP ${res.status}${safeCode}`);
+    }
+    if (body && body.ok === false) {
+      throw new Error(`webhook mail rejected${safeCode}`);
+    }
+  }
+}

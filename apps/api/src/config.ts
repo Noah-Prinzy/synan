@@ -76,8 +76,8 @@ export interface Config {
    * Never `true` (that trusts a client-supplied X-Forwarded-For entirely).
    */
   trustProxy: false | number | string[];
-  /** Mail delivery transport: console (dev only), memory (tests), or brevo (production HTTPS API). */
-  mailTransport: "console" | "memory" | "brevo";
+  /** Mail delivery transport: console (dev only), memory (tests), brevo, or webhook (production HTTPS API). */
+  mailTransport: "console" | "memory" | "brevo" | "webhook";
   /** Brevo API key (required when MAIL_TRANSPORT=brevo). */
   brevoApiKey: string | null;
   /** Verified sender email address (required when MAIL_TRANSPORT=brevo). */
@@ -86,6 +86,10 @@ export interface Config {
   mailFromName: string;
   /** Brevo transactional API endpoint (default https://api.brevo.com/v3/smtp/email). */
   brevoApiUrl: string;
+  /** HTTPS webhook endpoint (e.g. Google Apps Script Web App) when MAIL_TRANSPORT=webhook. */
+  mailWebhookUrl: string | null;
+  /** Shared secret (>= 16 chars) authenticating MAIL_WEBHOOK_URL calls. */
+  mailWebhookSecret: string | null;
   /** A transport call that takes longer counts as a failed attempt (it is retried). At most 60 s (half the claim lease). */
   mailSendTimeoutMs: number;
   rateLimits: { authPerMin: number; scanPerMin: number; resendPerHour: number };
@@ -207,6 +211,13 @@ export function validateConfig(c: Config): Config {
     }
     appUrl("BREVO_API_URL", c.brevoApiUrl);
   }
+  if (c.mailTransport === "webhook") {
+    if (!c.mailWebhookUrl?.trim()) throw new ConfigError("MAIL_WEBHOOK_URL is required when MAIL_TRANSPORT=webhook");
+    appUrl("MAIL_WEBHOOK_URL", c.mailWebhookUrl);
+    if (!c.mailWebhookSecret?.trim() || c.mailWebhookSecret.trim().length < 16) {
+      throw new ConfigError("MAIL_WEBHOOK_SECRET (at least 16 characters) is required when MAIL_TRANSPORT=webhook");
+    }
+  }
   if (c.production) {
     if (c.seed === "dev") throw new ConfigError("SEED=dev is not allowed in production");
     // Where links and tokens are sent, and whom the API answers: TLS only in production (03 §3 Transport).
@@ -218,6 +229,7 @@ export function validateConfig(c: Config): Config {
     https("ATTENDEE_APP_ORIGIN", c.attendeeAppOrigin);
     https("API_PUBLIC_ORIGIN", c.publicApiOrigin);
     if (c.mailTransport === "brevo") https("BREVO_API_URL", c.brevoApiUrl);
+    if (c.mailTransport === "webhook") https("MAIL_WEBHOOK_URL", c.mailWebhookUrl!);
     if (c.allowedOrigins.length === 0) throw new ConfigError("ALLOWED_ORIGINS is required in production");
     for (const o of c.allowedOrigins) https("ALLOWED_ORIGINS", o);
     if (c.mailTransport === "console") throw new ConfigError("MAIL_TRANSPORT=console would write sign-in links to the log in production");
@@ -228,8 +240,8 @@ export function validateConfig(c: Config): Config {
 function parseMailTransport(v: string | undefined): Config["mailTransport"] {
   const s = (v ?? "").trim().toLowerCase();
   if (s === "" || s === "console") return "console";
-  if (s === "memory" || s === "brevo") return s;
-  throw new ConfigError(`MAIL_TRANSPORT must be console, memory, or brevo, got "${v}"`);
+  if (s === "memory" || s === "brevo" || s === "webhook") return s;
+  throw new ConfigError(`MAIL_TRANSPORT must be console, memory, brevo, or webhook, got "${v}"`);
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): Config {
@@ -284,6 +296,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: readonly 
     mailFromEmail: env.MAIL_FROM_EMAIL?.trim() || null,
     mailFromName: env.MAIL_FROM_NAME?.trim() || "Synan",
     brevoApiUrl: (env.BREVO_API_URL?.trim() || "https://api.brevo.com/v3/smtp/email").replace(/\/+$/, ""),
+    mailWebhookUrl: env.MAIL_WEBHOOK_URL?.trim() || null,
+    mailWebhookSecret: env.MAIL_WEBHOOK_SECRET?.trim() || null,
     mailSendTimeoutMs: int(env, "MAIL_SEND_TIMEOUT_MS", 30_000),
     rateLimits: {
       authPerMin: int(env, "RATE_AUTH_PER_MIN", 10),

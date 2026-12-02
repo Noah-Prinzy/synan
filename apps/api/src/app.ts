@@ -38,7 +38,7 @@ import { attendeeSelfRoutes } from "./routes/attendee-self.js";
 import { RateLimiter } from "./http/rate-limit.js";
 import { mountNotImplemented } from "./http/route.js";
 import { systemClock, type Clock } from "./lib/clock.js";
-import { BrevoMailer, ConsoleMailer, MemoryMailer, type Mailer } from "./lib/mailer.js";
+import { BrevoMailer, ConsoleMailer, MemoryMailer, WebhookMailer, type Mailer } from "./lib/mailer.js";
 import { attachWebSockets } from "./realtime/ws-server.js";
 import { TelemetryHub } from "./realtime/telemetry-hub.js";
 import { createCipher, createJobs, describeError, devKeyProvider, EnvKeyProvider, type Cipher } from "@synan/db";
@@ -182,9 +182,15 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<RunningApp
           fromName: config.mailFromName,
           endpoint: config.brevoApiUrl,
         })
-      : config.mailTransport === "memory"
-        ? new MemoryMailer()
-        : new ConsoleMailer());
+      : config.mailTransport === "webhook"
+        ? new WebhookMailer({
+            url: config.mailWebhookUrl!,
+            secret: config.mailWebhookSecret!,
+            fromName: config.mailFromName,
+          })
+        : config.mailTransport === "memory"
+          ? new MemoryMailer()
+          : new ConsoleMailer());
 
   const keys = new KeyService(repos.signingKeys, clock);
   await keys.init();
