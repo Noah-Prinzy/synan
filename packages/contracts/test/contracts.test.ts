@@ -42,8 +42,8 @@ import { ClientMessage, TelemetryServerMessage } from "../src/ws/index.js";
 const subtle = webcrypto.subtle;
 
 describe("REST registry", () => {
-  it("covers every endpoint in docs/02 §5 (68) plus additive endpoints including MFA recovery codes and registration approval decisions", () => {
-    expect(Object.keys(endpoints)).toHaveLength(111 + 9 + 1 + 6 + 5 + 1 + 3);
+  it("covers every endpoint in docs/02 §5 (68) plus additive endpoints including MFA recovery codes, registration approval decisions, and shift edits", () => {
+    expect(Object.keys(endpoints)).toHaveLength(111 + 9 + 1 + 6 + 5 + 1 + 3 + 2);
   });
   it("adds the activation-link check: public, the sign-in rate limit, the token in the body, and a state that names no account", () => {
     expect(endpoints.checkActivation).toMatchObject({ method: "POST", path: "/auth/activate/check", access: ["public"], rateLimit: "auth" });

@@ -773,6 +773,20 @@ export function createMemoryRepos(t: MemoryTables = new MemoryTables()): Repos &
         t.staffAssignments.set(r.id, clone({ event_id: null, handed_over_at: null, ...r }));
         return "ok";
       },
+      async update(id, patch) {
+        const cur = t.staffAssignments.get(id);
+        if (!cur) return null;
+        for (const a of t.staffAssignments.values()) {
+          if (a.id !== id && a.user_id === cur.user_id && a.shift_start < patch.shift_end && patch.shift_start < a.shift_end) return "overlap";
+        }
+        cur.checkpoint_id = patch.checkpoint_id;
+        cur.shift_start = new Date(patch.shift_start.getTime());
+        cur.shift_end = new Date(patch.shift_end.getTime());
+        return clone(cur);
+      },
+      async delete(id) {
+        return t.staffAssignments.delete(id);
+      },
       async markHandedOver(id, at) {
         const a = t.staffAssignments.get(id);
         if (a && !a.handed_over_at) a.handed_over_at = at;

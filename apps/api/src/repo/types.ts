@@ -582,6 +582,10 @@ export interface StaffRepo {
   list(opts: { checkpointId?: string; userId?: string; eventId?: string; offset: number; limit: number }): Promise<StaffAssignmentRow[]>;
   /** `overlap` when the person already has an assignment overlapping this window (staff_assignments_no_overlap). */
   insert(row: StaffAssignmentRow & { created_by: string | null }): Promise<"ok" | "overlap">;
+  /** Update gate and/or shift window on a shift not yet handed over; `overlap` on exclusion clash, `null` when absent. */
+  update(id: string, patch: { checkpoint_id: string; shift_start: Date; shift_end: Date }): Promise<StaffAssignmentRow | "overlap" | null>;
+  /** Delete an upcoming shift that has not started or been handed over. */
+  delete(id: string): Promise<boolean>;
   markHandedOver(id: string, at: Date): Promise<void>;
   /**
    * Ends a shift once: stamps handed_over_at, audits `staff.handover` (the summary, no ids) and

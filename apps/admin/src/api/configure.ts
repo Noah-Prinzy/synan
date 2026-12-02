@@ -556,6 +556,21 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
       }
     },
 
+    async updateAssignment(_eventId, assignmentId, body) {
+      try {
+        return toAssignmentRow(await client.call("updateAssignment", { params: { id: assignmentId }, body }));
+      } catch (error) {
+        if (!(error instanceof ApiFailure) || error.kind !== "http") throw error;
+        const shift: Issue[] = error.issues.filter((i) => /shift_(start|end)$/.test(i.path)).map((i) => ({ path: "shift", message: i.message }));
+        if (error.code === "CONFLICT" && error.issues.length === 0 && error.detail) shift.push({ path: "shift", message: error.detail });
+        throw shift.length ? error.recode(error.code, [...error.issues, ...shift]) : error;
+      }
+    },
+
+    async deleteAssignment(assignmentId) {
+      await client.call("deleteAssignment", { params: { id: assignmentId } });
+    },
+
     handover: (assignmentId) => client.call("handover", { params: { id: assignmentId } }),
   };
 

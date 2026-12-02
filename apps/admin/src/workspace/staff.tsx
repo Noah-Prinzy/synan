@@ -75,6 +75,8 @@ export default function WorkspaceStaff() {
     [event.id],
   );
   const [assigning, setAssigning] = useState(false);
+  const [editing, setEditing] = useState<AssignmentRow | null>(null);
+  const [cancelling, setCancelling] = useState<AssignmentRow | null>(null);
   const [inviting, setInviting] = useState(false);
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<AssignmentRow | null>(null);
@@ -195,16 +197,38 @@ export default function WorkspaceStaff() {
                       </Td>
                       {readOnly ? null : (
                         <Td fit className="text-right">
-                          {state === "on" || state === "ended" ? (
-                            <button
-                              type="button"
-                              className={cn(ROW_ACTION, "-mr-2.5")}
-                              onClick={() => setConfirming(row)}
-                              aria-label={`Hand over ${row.staff_name}'s shift at ${row.checkpoint_label}`}
-                            >
-                              Handover
-                            </button>
-                          ) : null}
+                          <span className="-mr-2.5 inline-flex items-center justify-end gap-1">
+                            {state !== "handed_over" ? (
+                              <button
+                                type="button"
+                                className={ROW_ACTION}
+                                onClick={() => setEditing(row)}
+                                aria-label={`Edit ${row.staff_name}'s shift at ${row.checkpoint_label}`}
+                              >
+                                Edit
+                              </button>
+                            ) : null}
+                            {state === "upcoming" ? (
+                              <button
+                                type="button"
+                                className={cn(ROW_ACTION, "text-destructive hover:text-destructive")}
+                                onClick={() => setCancelling(row)}
+                                aria-label={`Cancel ${row.staff_name}'s shift at ${row.checkpoint_label}`}
+                              >
+                                Cancel
+                              </button>
+                            ) : null}
+                            {state === "on" || state === "ended" ? (
+                              <button
+                                type="button"
+                                className={ROW_ACTION}
+                                onClick={() => setConfirming(row)}
+                                aria-label={`Hand over ${row.staff_name}'s shift at ${row.checkpoint_label}`}
+                              >
+                                Handover
+                              </button>
+                            ) : null}
+                          </span>
                         </Td>
                       )}
                     </tr>
@@ -228,18 +252,36 @@ export default function WorkspaceStaff() {
       </div>
 
       <AssignmentDialog
-        open={assigning}
+        open={assigning || editing !== null}
+        editing={editing}
         event={event}
         staff={staff}
         gates={gates}
-        onClose={() => setAssigning(false)}
+        onClose={() => {
+          setAssigning(false);
+          setEditing(null);
+        }}
         onInviteStaff={() => {
           setAssigning(false);
+          setEditing(null);
           setInviting(true);
         }}
         onCreated={(row) => {
+          const wasEdit = editing !== null;
           setAssigning(false);
-          setSaid(`${row.staff_name} assigned to ${row.checkpoint_label}.`);
+          setEditing(null);
+          setSaid(wasEdit ? `${row.staff_name}'s shift updated to ${row.checkpoint_label}.` : `${row.staff_name} assigned to ${row.checkpoint_label}.`);
+          data.reload(true);
+          reloadEvent(true);
+        }}
+      />
+      <CancelShiftConfirm
+        row={cancelling}
+        timeZone={tz}
+        onClose={() => setCancelling(null)}
+        onDone={(row) => {
+          setCancelling(null);
+          setSaid(`${row.staff_name}'s shift at ${row.checkpoint_label} was cancelled.`);
           data.reload(true);
           reloadEvent(true);
         }}
@@ -467,6 +509,63 @@ function HandoverResult({
           </ul>
         </>
       ) : null}
+    </Dialog>
+  );
+}
+
+function CancelShiftConfirm({
+  row,
+  timeZone,
+  onClose,
+  onDone,
+}: {
+  row: AssignmentRow | null;
+  timeZone: string;
+  onClose: () => void;
+  onDone: (row: AssignmentRow) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const run = async () => {
+    if (!row) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await configure.deleteAssignment(row.id);
+      onDone(row);
+    } catch (error) {
+      const copy = errorCopy(error);
+      setProblem(`${copy.title}. ${copy.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={row !== null}
+      onClose={() => !busy && onClose()}
+      tone="danger"
+      width="sm"
+      title={row ? `Cancel ${row.staff_name}'s shift?` : "Cancel shift?"}
+      description={
+        row
+          ? `${row.checkpoint_label} · ${shiftWindow(row, timeZone)}. They will no longer be scheduled at this gate.`
+          : undefined
+      }
+      footer={
+        <>
+          <Button variant="secondary" size="compact" disabled={busy} onClick={onClose}>
+            Keep shift
+          </Button>
+          <Button variant="danger" size="compact" disabled={busy} onClick={() => void run()}>
+            {busy ? "Cancelling…" : "Cancel shift"}
+          </Button>
+        </>
+      }
+    >
+      {problem ? <Notice tone="danger" className="mx-5 my-4">{problem}</Notice> : null}
     </Dialog>
   );
 }
