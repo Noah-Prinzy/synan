@@ -47,6 +47,7 @@ export {
   type CreateAssignmentBody,
   type CreateCheckpointBody,
   type CreateVenueBody,
+  type InviteStaffBody,
   type CredentialOverview,
   type EventPatch,
   type EventRecord,

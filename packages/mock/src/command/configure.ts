@@ -321,6 +321,13 @@ export interface StaffRow {
   mfa_enrolled: boolean;
 }
 
+/** POST /staff — invite a staff member (emails a 72h activation link; contracts `InviteStaff`). */
+export interface InviteStaffBody {
+  email: string;
+  role: Role;
+  display_name?: string;
+}
+
 export interface AssignmentRow extends StaffAssignment {
   staff_name: string;
   checkpoint_label: string;
@@ -389,6 +396,7 @@ export interface ConfigureApi {
   deskStock(eventId: string): Promise<DeskStock>;
 
   staff(): Promise<StaffRow[]>;
+  inviteStaff(body: InviteStaffBody): Promise<StaffRow>;
   checkpoints(eventId: string): Promise<Checkpoint[]>;
   assignments(eventId: string): Promise<AssignmentRow[]>;
   createAssignment(eventId: string, body: CreateAssignmentBody): Promise<AssignmentRow>;
@@ -1743,6 +1751,29 @@ export function createConfigureMock(options: ConfigureOptions): ConfigureApi {
     async staff() {
       await wait();
       return clone(staffList);
+    },
+
+    async inviteStaff(body) {
+      await wait();
+      const fields: Record<string, string> = {};
+      const email = body.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = "Enter a valid email address.";
+      const displayName = body.display_name?.trim() || "";
+      if (displayName.length > 200) fields.display_name = "Keep the name under 200 characters.";
+      if (Object.keys(fields).length) throw new MockApiError("VALIDATION_FAILED", fields);
+      const existing = staffList.find((s) => s.email.toLowerCase() === email);
+      if (existing) {
+        throw new MockApiError("CONFLICT", { email: "A user with this address already exists." });
+      }
+      const created: StaffRow = {
+        id: idFor(`staff:${email}:${clock.now()}`),
+        name: displayName || email,
+        email,
+        role: body.role,
+        mfa_enrolled: false,
+      };
+      staffList.push(created);
+      return clone(created);
     },
 
     async checkpoints(eventId) {

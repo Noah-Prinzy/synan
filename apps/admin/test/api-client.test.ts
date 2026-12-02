@@ -534,4 +534,60 @@ describe("the operator's session", () => {
       backend.close();
     }
   });
+
+  it("inviteStaff sends POST /staff and maps bare 409 conflicts onto email", async () => {
+    const STAFF_ID = "44444444-4444-4444-8444-444444444444";
+    const sent: unknown[] = [];
+    let attempt = 0;
+
+    const storage = memoryStorage();
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input)).pathname.replace(/^\/api\/v1/, "");
+      if (p === "/time") return json({ server_time: iso(NOW), epoch_ms: NOW, qr_leeway_s: 5, undo_window_s: 60 });
+      if (p === "/auth/login") {
+        const now = Date.now();
+        return json(
+          TokenPair.parse({
+            token_type: "Bearer",
+            access_token: "access-staff-test",
+            access_expires_at: iso(now + 10 * 60_000),
+            refresh_token: "refresh-staff-0001",
+            refresh_expires_at: iso(now + 12 * 3600_000),
+            principal: { sub: "u-admin", kind: "operator", role: "admin", email: "admin@example.com", mfa: false, mfa_enrolled: true },
+          }),
+        );
+      }
+      if (p === "/staff" && init?.method === "POST") {
+        attempt++;
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        sent.push(body);
+        if (attempt === 1) {
+          return json({ id: STAFF_ID, email: body.email, role: body.role, mfa_enrolled: false, display_name: body.display_name ?? null }, 201);
+        }
+        return json({ error: { code: "CONFLICT", message: "A user with this address already exists." } }, 409);
+      }
+      return apiError("NOT_FOUND", 404);
+    }) as typeof fetch;
+
+    const backend = createRealBackend("http://api.test", { storage, fetch: fetchImpl });
+    try {
+      await backend.auth.signIn("admin@example.com", "secret-password");
+      const invited = await backend.configure.inviteStaff({
+        email: "  gate1@example.com  ",
+        role: "security_staff",
+        display_name: "  Grace Kato  ",
+      });
+      expect(invited).toMatchObject({ id: STAFF_ID, name: "Grace Kato", email: "gate1@example.com", role: "security_staff" });
+      expect(sent[0]).toEqual({ email: "gate1@example.com", role: "security_staff", display_name: "Grace Kato" });
+
+      await expect(
+        backend.configure.inviteStaff({ email: "gate1@example.com", role: "security_staff" }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        fields: { email: "A user with this address already exists." },
+      });
+    } finally {
+      backend.close();
+    }
+  });
 });

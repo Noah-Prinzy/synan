@@ -510,6 +510,26 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
       return items.map(toStaffRow);
     },
 
+    /** POST /staff (admin only, audited). Emails a one-time 72-hour activation link; bare 409 maps to email. */
+    async inviteStaff(body) {
+      try {
+        const displayName = body.display_name?.trim();
+        const created = await client.call("inviteStaff", {
+          body: {
+            email: body.email.trim(),
+            role: body.role,
+            ...(displayName ? { display_name: displayName } : {}),
+          },
+        });
+        return toStaffRow(created);
+      } catch (error) {
+        if (error instanceof ApiFailure && error.kind === "http" && error.code === "CONFLICT" && error.issues.length === 0) {
+          throw error.recode("CONFLICT", [{ path: "email", message: error.detail || "A user with this address already exists." }]);
+        }
+        throw error;
+      }
+    },
+
     async checkpoints(eventId) {
       const { items } = await allPages((cursor) => client.call("listCheckpoints", { query: { event_id: eventId, limit: 500, cursor } }));
       return items;

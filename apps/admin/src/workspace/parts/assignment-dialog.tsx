@@ -33,6 +33,7 @@ export function AssignmentDialog({
   gates,
   onClose,
   onCreated,
+  onInviteStaff,
 }: {
   open: boolean;
   event: EventRecord;
@@ -40,6 +41,7 @@ export function AssignmentDialog({
   gates: Checkpoint[];
   onClose: () => void;
   onCreated: (row: AssignmentRow) => void;
+  onInviteStaff?: () => void;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [gateId, setGateId] = useState<string | null>(null);
@@ -74,6 +76,7 @@ export function AssignmentDialog({
     const rank = (s: StaffRow) => (s.role === "security_staff" ? 0 : 1);
     return rank(a) - rank(b) || a.name.localeCompare(b.name);
   });
+  const hasSecurityStaff = staff.some((s) => s.role === "security_staff");
 
   const save = async () => {
     setProblem(null);
@@ -131,6 +134,22 @@ export function AssignmentDialog({
       }
     >
       <form noValidate onSubmit={(e) => e.preventDefault()} aria-label="Assign staff to a gate" className="flex flex-col gap-4 px-5 py-4">
+        {!hasSecurityStaff ? (
+          <Notice tone="warning">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span>No security staff accounts yet. Only security staff can operate a gate scanner.</span>
+              {onInviteStaff ? (
+                <button
+                  type="button"
+                  onClick={onInviteStaff}
+                  className="font-medium underline underline-offset-4"
+                >
+                  Invite security staff
+                </button>
+              ) : null}
+            </span>
+          </Notice>
+        ) : null}
         <Field label="Staff member" error={errors.user_id}>
           <Select
             options={ordered.map((s) => ({
