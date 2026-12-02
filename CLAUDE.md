@@ -130,6 +130,11 @@ The owner rejected, in turn, a field of dots, thin drifting curves, and a soft g
 background that fills the whole screen with visible, gentle life. The admin has no animation and the
 Gate Scanner's look is unchanged.
 
+On 2026-12-02 the owner chose a new look for the Admin Command from three mock-ups: "Ledger"
+(decision D-38, `docs/05-design-system.md` §2.2). It reads like a printed report: serif titles
+(Fraunces), flat paper, an ink rule under each section heading, hairlines between table rows.
+Admin only. — Axel
+
 Open on the design: Arrivals is heavier than a plain background (the artist measured roughly 10% of
 main-thread time at phone size and 25–30% at desktop size in a test browser; it now runs at 12
 frames a second on a computer and 10 on a phone and steps down when painting is slow). Measure it on

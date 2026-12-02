@@ -5,9 +5,75 @@
 @import "@fontsource-variable/bricolage-grotesque";
 @import "@fontsource-variable/instrument-sans";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/fraunces/opsz.css";
 
 /* The palette lives in packages/ui/src/styles/theme.css. Admin is an instrument: no decoration,
    no animation (D-37; index.html sets data-motion="none"), a plain ground. */
+
+/* -------------------------------------------------------------------------------------------
+   Ledger (D-38, docs/05 §2.2): the Admin Command reads like a printed report. Titles and the big
+   figures are set in a serif (Fraunces); data stays in mono. The ground is flat paper: no cards,
+   no depth. Structure comes from rules instead: a 2px ink rule under every section heading,
+   hairlines between table rows, and hairline dividers between the headline figures. Scoped to
+   this app: the Attendee Portal and the Gate Scanner keep their own looks. Square corners stay.
+   ------------------------------------------------------------------------------------------- */
+:root {
+  --type-display: "Fraunces Variable", ui-serif, Georgia, serif;
+  --rule: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --surface: var(--background);
+  --depth: none;
+}
+:root[data-theme="light"] {
+  --background: #fbfaf6; /* paper; ink 17.6:1 */
+  --surface: var(--background);
+  --depth: none;
+}
+
+/* The serif reads best a weight lighter than the sans it replaces. */
+.type-title,
+.type-statement,
+.font-display {
+  font-family: var(--type-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
+}
+
+/* A section heading carries an ink rule across its content box (it ignores the header's own
+   side padding, so the rule lines up with the text under it). */
+.ledger-head {
+  background-image: linear-gradient(var(--foreground), var(--foreground));
+  background-repeat: no-repeat;
+  background-origin: content-box;
+  background-clip: content-box;
+  background-size: 100% 2px;
+  background-position: bottom;
+  padding-bottom: 0.75rem;
+}
+
+/* Tables: an ink rule under the column heads, a hairline under every row. Shadows rather than
+   borders, so the sticky header keeps its rule while the body scrolls under it. */
+table thead th {
+  box-shadow: inset 0 -1px 0 var(--foreground);
+}
+table tbody tr > * {
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+/* The headline figures: hairline dividers between readouts from tablet width up. */
+@media (min-width: 48rem) {
+  .ledger-figures > * + * {
+    border-left: 1px solid var(--rule);
+    padding-left: 1.5rem;
+  }
+}
+
+/* The alert in the Command Center: an ink rule above, a hairline below, no fill. A serious alert
+   keeps its tinted band. */
+.ledger-alert {
+  border-top: 2px solid var(--foreground);
+  border-bottom: 1px solid var(--rule);
+}
 
 /* Scrollbars as quiet furniture, not chrome. The document itself never scrolls: the shell's
    regions do (packages/ui shell), so focusing a field can never shift the whole frame. */

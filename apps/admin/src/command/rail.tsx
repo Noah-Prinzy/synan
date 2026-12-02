@@ -50,7 +50,7 @@ export function RailSection({
 }) {
   return (
     <section aria-labelledby={id} className={`flex min-h-0 flex-col ${className}`}>
-      <header className="flex shrink-0 items-baseline justify-between gap-3 px-5 pt-5 pb-3">
+      <header className="ledger-head flex shrink-0 items-baseline justify-between gap-3 px-5 pt-5 pb-3">
         <h2 id={id} className="eyebrow-mono">
           {title}
         </h2>

@@ -48,7 +48,7 @@ export function ReadinessChecklist({
   const summary = readinessSummary(items, published);
   return (
     <section aria-label={title} className="min-w-0">
-      <header className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 px-4">
+      <header className="ledger-head flex min-h-10 flex-wrap items-center justify-between gap-x-3 px-4">
         <h2 className="py-2 text-13 font-medium">{title}</h2>
         <p role="status" className={cn("flex items-center gap-1.5 py-2 text-12", summary.ready ? "text-success" : "text-foreground")}>
           <SignalShape state={summary.ready ? "ok" : "stop"} className={summary.ready ? undefined : "text-destructive"} />

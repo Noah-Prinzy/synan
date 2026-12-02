@@ -14,7 +14,8 @@ These hold on every surface, without exception.
 2. **Square corners (D-37).** Radius is 0 on every frame, panel, card, picture, button, field,
    chip, menu, dialog, bar and track. Only things round by nature are round: status dots,
    avatars and radio buttons.
-3. **Tone, not lines (D-37).** Nothing is separated by a ruled line. Space separates first, then
+3. **Tone, not lines (D-37).** On the Attendee Portal nothing is separated by a ruled line. (The
+   Admin Command is the exception: since D-38 it is ruled like a printed report, §2.2.) Space separates first, then
    a tonal step (a surface a little lighter or darker than the ground), then type weight. The
    one line allowed is the thin red outline of a field in error; a field's foot also carries a
    2px edge so it can be told from the ground (§5). State never carries a shadow; on the light
@@ -38,7 +39,7 @@ layout expression they are allowed.
 | | Attendee Portal | Admin Command | Gate Scanner |
 | --- | --- | --- | --- |
 | Character | Calm: one statement per screen, generous space; the event page alone is rich | An instrument: dense, exact | An instrument: one decision at a time |
-| Layout | A minimal top bar, one centred column, soft tonal panels; the event page opens on its picture | A full-width top bar, the figures in one instrument strip, tonal panels and tables without rules. No cards as decoration | Viewfinder and one verdict panel, in ruled cells (not part of D-37) |
+| Layout | A minimal top bar, one centred column, soft tonal panels; the event page opens on its picture | A full-width top bar, the figures in one strip, set as a printed report on flat paper: serif titles, ink rules under headings, hairlines between rows (D-38, §2.2). No cards, no depth | Viewfinder and one verdict panel, in ruled cells (not part of D-37) |
 | Body size | 17px | 13px (14px in the top bar) | Verdict word at 96px |
 | Motion | Arrivals, the living background; pictures fading in once; the reward tick. Text never moves | None at all: state changes are instant. Live data interpolates; nothing animates | State changes only |
 | Imagery | The event picture, or the designed no-photo cover | None | None |
@@ -69,6 +70,26 @@ page's eyebrows. Labels, navigation and buttons use the UI sans in sentence case
 
 The sample site's own identity is never copied (§6), and no endless decorative motion is taken
 from any reference beyond the one field.
+
+### 2.2 Admin Command: Ledger (D-38)
+
+The owner chose this look on 2026-12-02 from working mock-ups of three directions (Control room,
+Ledger, Soft console). The console reads like a printed report: calm, exact, and easy to scan on
+a wall display. It replaces the tonal panels of D-37 on this surface only; the top bar, the
+layout, the 13px body, the square corners and "no animation" are unchanged.
+
+| Element | As built |
+| --- | --- |
+| Titles and the big figures | Display serif, **Fraunces** (variable, optical sizes), weight 400, tracking -0.02em. Data stays in Geist Mono |
+| Ground | Flat paper: `#fbfaf6` in the light theme, the usual dark ground in the dark theme. Panels sit on the ground: no tonal step, no depth |
+| Section headings | A 2px ink rule under every section and panel heading (`ledger-head`) |
+| Tables | A 1px ink rule under the header row; a hairline (ink at 14%) under every body row |
+| Headline figures | Hairline dividers between the figures from 768px up (`ledger-figures`) |
+| A notice that is not serious | A 2px ink rule above, a hairline below (`ledger-alert`). A serious alert keeps its red treatment |
+
+It lives in `apps/admin/src/index.css` and touches no shared token: the Attendee Portal and the
+Gate Scanner are unchanged. Fraunces is licensed under the SIL Open Font License, self-hosted
+through Fontsource like the other faces (§4).
 
 ---
 
@@ -186,7 +207,7 @@ the app references a raw value; changing the theme is one file per app.
 
 | Role | Family | Notes |
 | --- | --- | --- |
-| Display | **Bricolage Grotesque** | screen titles, event names, hero copy, the wordmark. |
+| Display | **Bricolage Grotesque** | screen titles, event names, hero copy, the wordmark. In the Admin Command, **Fraunces** (D-38, §2.2). |
 | UI | **Instrument Sans** | all controls, labels, tables, body. Sentence case. |
 | Data | **Geist Mono** | data only: KPIs, identifiers, timestamps, counts. Tabular by default. |
 

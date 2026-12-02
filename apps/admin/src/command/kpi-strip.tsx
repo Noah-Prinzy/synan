@@ -22,14 +22,14 @@ export function countLevel(rooms: ReadonlyMap<string, RoomLive>, level: RoomLive
 }
 
 /** The strip's ground: one tonal band (a soft depth on light), four readouts held apart by space. */
-export const STRIP = "grid grid-cols-2 gap-x-4 gap-y-6 bg-surface px-5 py-5 shadow-depth sm:px-7 sm:py-6 md:grid-cols-4";
+export const STRIP = "ledger-figures grid grid-cols-2 gap-x-4 gap-y-6 bg-surface px-5 py-5 shadow-depth sm:px-7 sm:py-6 md:grid-cols-4";
 
 /** One readout: a mono capital label, the figure, and a line of words under it. */
 export function Figure({ label, value, note, tone }: { label: ReactNode; value: ReactNode; note?: ReactNode; tone?: string }) {
   return (
     <div className="min-w-0">
       <dt className="eyebrow-mono truncate">{label}</dt>
-      <dd className={cn("mt-2.5 truncate font-mono text-28 leading-none tracking-tight tabular-nums contain-content xl:text-40", tone)}>{value}</dd>
+      <dd className={cn("mt-2.5 truncate font-display text-28 leading-none tracking-tight tabular-nums contain-content xl:text-40", tone)}>{value}</dd>
       {note ? <dd className="mt-2 truncate text-13 text-muted-foreground">{note}</dd> : null}
     </div>
   );

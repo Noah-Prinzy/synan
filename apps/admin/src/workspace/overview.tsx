@@ -447,12 +447,14 @@ function Kpis({
       <KpiCell
         label="Registered"
         className={CELL}
+        valueClassName="font-display"
         value={registered !== null ? formatNumber(registered) : dash}
         delta={words(liveData?.by_tier ? `${formatNumber(liveData.by_tier.VIP ?? 0)} of them VIP` : "across all tiers")}
       />
       <KpiCell
         label="Checked in"
         className={CELL}
+        valueClassName="font-display"
         value={checkedIn !== null ? formatNumber(checkedIn) : dash}
         delta={words(share !== null ? `${formatPercent(share)} of those registered` : "")}
         spark={share !== null ? <Meter value={share} className="max-w-32" /> : null}
@@ -460,6 +462,7 @@ function Kpis({
       <KpiCell
         label="On site"
         className={cn(CELL, "max-sm:col-span-2")}
+        valueClassName="font-display"
         value={liveData ? formatNumber(liveData.on_site) : dash}
         delta={words(live && !liveMissing ? (liveData ? "In the building right now" : "") : "Counted once the event is live")}
       />

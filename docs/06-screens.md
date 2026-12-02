@@ -215,8 +215,10 @@ Neutral, in either theme, on a plain ground ([05 §5](05-design-system.md)).
 Desktop-first, 1440 target, dense 13px, with a phone layout below 640px. Every
 screen assumes a wall display is watching and a phone is in the operator's hand.
 
-This surface is the instrument (D-01, D-37): a full-width top bar, the figures in one instrument
-strip, tonal panels, tables without rules, mono times and ids. No hero imagery, no decorative
+This surface is the instrument (D-01, D-37), set as a printed report (D-38, the "Ledger" look,
+[05 §2.2](05-design-system.md)): a full-width top bar, the figures in one strip, serif titles on
+flat paper, an ink rule under each section heading, hairlines between table rows, mono times and
+ids. No hero imagery, no decorative
 cards, and no animation at all.
 
 **Sign-in and the second factor.** Operators sign in with email and password. The sign-in screen

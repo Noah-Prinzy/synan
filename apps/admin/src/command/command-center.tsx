@@ -264,7 +264,7 @@ function AlertCard({ alert, layout, timeZone }: { alert: BreachAlert; layout: Ve
   return (
     <section
       aria-label={`${view.label} alert`}
-      className={cn("grid grid-cols-[minmax(0,1fr)] items-center gap-x-5 gap-y-4 px-5 py-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-7 md:grid-cols-[auto_minmax(0,1fr)_auto]", serious ? "bg-destructive/10" : PANEL)}
+      className={cn("grid grid-cols-[minmax(0,1fr)] items-center gap-x-5 gap-y-4 px-5 py-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-7 md:grid-cols-[auto_minmax(0,1fr)_auto]", serious ? "bg-destructive/10" : "ledger-alert")}
     >
       <span aria-hidden="true" className={cn("hidden size-12 place-items-center sm:grid", serious ? "bg-destructive/15" : "bg-surface-2", view.text)}>
         <OctagonAlert size={22} strokeWidth={1.5} />
@@ -327,7 +327,7 @@ function MapHeader({
   );
   const where = layout ? [layout.venue.city, `${formatNumber(layout.zones.length)} zones`, `${formatNumber(layout.rooms.length)} rooms`].filter(Boolean).join(" · ") : null;
   return (
-    <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 pt-5 pb-4 sm:px-6">
+    <header className="ledger-head flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 pt-5 pb-4 sm:px-6">
       <div className="min-w-0">
         <p className="eyebrow-mono">Venue map</p>
         <h2 className="mt-1.5 truncate text-17 font-medium">{layout ? layout.venue.name : "Venue"}</h2>
@@ -417,7 +417,7 @@ function NotLive() {
   });
   return (
     <div className={PAGE}>
-      <header className="pb-4">
+      <header className="ledger-head pb-4">
         <p className="eyebrow-mono flex items-center gap-2">
           <SignalShape state="idle" /> No live event
         </p>
@@ -489,7 +489,7 @@ function NoEvents() {
   const can = useCan();
   return (
     <div className={PAGE}>
-      <header className="pb-4">
+      <header className="ledger-head pb-4">
         <p className="eyebrow-mono flex items-center gap-2">
           <SignalShape state="idle" /> Ready to set up
         </p>

@@ -119,7 +119,7 @@ export function SectionHead({
   className?: string;
 }) {
   return (
-    <header className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 px-4 pt-3 sm:px-5", className)}>
+    <header className={cn("ledger-head flex min-h-10 flex-wrap items-center justify-between gap-x-3 px-4 pt-3 sm:px-5", className)}>
       <h2 id={id} className="eyebrow-mono py-2">
         {title}
       </h2>
