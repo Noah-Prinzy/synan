@@ -476,8 +476,10 @@ Venues lose connectivity. A gate that cannot decide stops the queue, so the scan
 **The attendee's pass with no signal.** The doorway is often where signal fails, so the pass is
 kept on the attendee's phone. The Attendee Portal is installable and opens with no connection (its
 app shell is kept by a service worker), and the pass keeps the last pass details and the rotating
-codes it fetched ahead: 15 one-minute codes, so the code keeps working for about 15 minutes after
-the pass was last open online (O-07). The screen says plainly when it shows the offline copy and
+codes it fetched ahead. Each code lasts one minute. Outside the event the phone holds 15 of them,
+about 15 minutes; from 3 hours before the event starts until it ends, it holds up to 4 hours of
+them, never past the end, so a guest whose signal fails in the queue still has a working code
+(D-41). The screen says plainly when it shows the offline copy and
 until what time its code works; after that it shows no code (an expired one would be refused) and
 points to the sent copy, which works once, or the desk with photo ID. After registering, and on the
 pass until it is done, the attendee is asked to save the pass on the phone: add the portal to the

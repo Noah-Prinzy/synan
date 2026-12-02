@@ -53,7 +53,8 @@ const descriptionFor: Record<CredentialState, string> = {
 };
 
 /**
- * The rotating signed codes (D-05, D-12). A batch covers the next 15 minutes and is kept on the
+ * The rotating signed codes (D-05, D-12). A batch covers the next 15 minutes (up to 4 hours during
+ * the event, D-41) and is kept on the
  * device, so the QR keeps rotating offline until it runs out; it is refreshed while online when
  * fewer than five remain. Against the real API the first batch may still be on its way.
  */

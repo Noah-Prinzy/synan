@@ -163,7 +163,8 @@ Doors, Venue and Wristband as a short list, the actions, and the save prompt.
 - Live region: if the credential is revoked while the screen is open, the QR is replaced in place by a
   stop-coloured panel. This is driven by `stream/me` (P-16).
 
-Offline: the device keeps the last pass and the codes fetched ahead (15 one-minute codes, O-07), so
+Offline: the device keeps the last pass and the codes fetched ahead (one-minute codes: 15 of them, or up
+to 4 hours' worth during the event, D-41), so
 the pass opens at once and works without signal; once the portal is on the home screen it opens
 with no connection at all (the service worker keeps the app). The QR keeps rotating through the
 kept codes. A line under the card says how long that lasts: online, `Kept on this phone: works with

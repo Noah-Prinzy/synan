@@ -97,7 +97,8 @@ export function currentCode(batch: PortalCodeBatch, nowMs: number): PortalCode |
 }
 
 /**
- * GET /me/credential/codes: the next 15 minutes of signed codes (D-05, D-12). Each batch fetched
+ * GET /me/credential/codes: the next 15 minutes of signed codes, up to 4 hours during the event
+ * (D-05, D-12, D-41). Each batch fetched
  * online is kept on the device, so a reload with no connection still has codes to rotate through.
  * `initialCodes` is what is already on the device (null before the first fetch).
  */

@@ -414,7 +414,7 @@ export function PassScreen({
             <NoticeBanner
               palette={palette}
               tone="warning"
-              text="Your offline code buffer has expired. Connect briefly to download the next 15 minutes of signed gate codes."
+              text="Your offline code buffer has expired. Connect briefly to download fresh signed gate codes."
               actionLabel="Refresh codes"
               onAction={() => void loadPass({ pullRefresh: true })}
             />

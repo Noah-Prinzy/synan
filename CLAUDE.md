@@ -135,10 +135,10 @@ On 2026-12-02 the owner chose a new look for the Admin Command from three mock-u
 (Fraunces), flat paper, an ink rule under each section heading, hairlines between table rows.
 Admin only. — Axel
 
-The pass now works with no connection for about 15 minutes (the codes already on the phone), and
-registering ends with a prompt to save the pass (home screen, or a picture that holds no code).
-Waiting on the owner: whether the phone should keep codes for longer (O-07) and whether the saved
-picture should carry the emailed single-use code; both are server changes. `docs/05-design-system.md`
+The pass now works with no connection, from the codes already on the phone: up to 4 hours during
+an event, 15 minutes otherwise (D-41). Registering ends with a prompt to save the pass (home screen, or a picture that holds no
+code). Waiting on the owner: whether the saved picture should carry the emailed single-use code (a
+server change). `docs/05-design-system.md`
 and `docs/06-screens.md` describe the design as built. — Axel
 
 **Next (roadmap step 5.2, "Many organisers")**

@@ -113,8 +113,8 @@ export function SavePassPrompt({
       ) : null}
 
       <p className="mt-4 max-w-[56ch] text-13 text-muted-foreground">
-        With no signal, the pass shows its code for about 15 minutes after it was last opened online, so open it once on
-        your way. After that, show the emailed copy (it works once) or go to the desk with photo ID.
+        With no signal, the pass keeps showing its code: on the event day for up to 4 hours after it was last opened
+        online, otherwise for about 15 minutes. Open it once on your way. After that, show the emailed copy (it works once) or go to the desk with photo ID.
         {pass ? " The picture holds your details for the desk, not an entrance code." : ""}
       </p>
       {note ? (

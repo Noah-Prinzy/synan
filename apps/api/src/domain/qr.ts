@@ -19,6 +19,34 @@ export type VerifiedQr =
   | { ok: true; typ: "email"; credentialRef: string; carrierCid: string; kid: string }
   | { ok: false; reason: UnknownReason };
 
+/** The event-day window opens this long before the event starts (D-41). */
+export const EVENT_DAY_LEAD_MS = 3 * 3600 * 1000;
+
+/** The most codes one batch may hold, whatever the settings: each is a signature made on request. */
+export const MAX_PORTAL_BATCH = 720;
+
+/**
+ * How many one-code windows a portal batch holds (O-07, D-41). Outside an event it is the base
+ * batch (15 minutes by default). From 3 hours before the event starts until it ends, the batch
+ * reaches `eventDayHours` ahead (capped at the end; the base batch may still run up to 15 minutes
+ * past it), and never more than MAX_PORTAL_BATCH codes, so an attendee whose phone loses signal in
+ * the queue still has a code the gate accepts. Never fewer than the base batch.
+ */
+export function portalBatchCount(
+  nowMs: number,
+  opts: { codeTtlS: number; baseCount: number; eventDayHours: number },
+  event: { starts_at: Date | null; ends_at: Date | null } | null,
+): number {
+  const { codeTtlS, baseCount, eventDayHours } = opts;
+  if (!event?.starts_at || !event.ends_at || eventDayHours <= 0) return baseCount;
+  const opens = event.starts_at.getTime() - EVENT_DAY_LEAD_MS;
+  const ends = event.ends_at.getTime();
+  if (nowMs < opens || nowMs >= ends) return baseCount;
+  const until = Math.min(nowMs + eventDayHours * 3600 * 1000, ends);
+  const windowStartMs = Math.floor(nowMs / 1000 / codeTtlS) * codeTtlS * 1000;
+  return Math.min(MAX_PORTAL_BATCH, Math.max(baseCount, Math.ceil((until - windowStartMs) / (codeTtlS * 1000))));
+}
+
 export class QrService {
   constructor(
     private readonly keys: KeyService,

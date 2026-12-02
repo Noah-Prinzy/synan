@@ -2,7 +2,7 @@
  * Which code the pass can show, with or without a connection (docs/06 A4, docs/01 §8).
  *
  * The portal code rotates and is signed by the server (D-05, D-12): the phone cannot make one. It
- * keeps the batch it last fetched (15 one-minute codes, O-07) and shows the one whose window holds
+ * keeps the batch it last fetched (15 one-minute codes; during the event up to 4 hours of them, D-41) and shows the one whose window holds
  * the moment. Offline, that is all it has: when the batch runs out there is no code the gate will
  * accept, and the screen says so and points to what still works (the emailed copy, the desk).
  * An expired code is never shown: the gate would refuse it.

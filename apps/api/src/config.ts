@@ -36,6 +36,12 @@ export interface Config {
   /** Portal QR: validity of one code and how many consecutive codes per batch (O-07). */
   qrCodeTtlS: number;
   qrBatchSize: number;
+  /**
+   * During an event (from 3 hours before it starts until it ends) the batch instead covers up to
+   * this many hours, never past the event's end, so a phone without signal in the queue still has
+   * a working code. 0 turns it off. 0-12; see portalBatchCount (O-07, D-41).
+   */
+  qrEventDayHours: number;
   /** Seconds of tolerance when checking a QR's validity window against the scan time. 0–30. */
   qrLeewayS: number;
   /** k-anonymity threshold for public telemetry (O-08). */
@@ -181,6 +187,7 @@ export function validateConfig(c: Config): Config {
   range("wsTicketTtlS", c.wsTicketTtlS, 5, 60);
   range("QR_CODE_TTL_S", c.qrCodeTtlS, 10, 65535); // carried as u16 in the code
   range("QR_BATCH_SIZE", c.qrBatchSize, 1, 120);
+  range("QR_EVENT_DAY_HOURS", c.qrEventDayHours, 0, 12);
   range("QR_LEEWAY_S", c.qrLeewayS, 0, 30);
   range("K_ANON", c.kAnon, 1, 1000);
   range("OFFLINE_SYNC_GRACE_S", c.offlineSyncGraceS, 0, 24 * 3600);
@@ -277,6 +284,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: readonly 
     wsTicketTtlS: 30,
     qrCodeTtlS: int(env, "QR_CODE_TTL_S", 60),
     qrBatchSize: int(env, "QR_BATCH_SIZE", 15),
+    qrEventDayHours: int(env, "QR_EVENT_DAY_HOURS", 4),
     qrLeewayS: int(env, "QR_LEEWAY_S", 5),
     kAnon: int(env, "K_ANON", 5),
     offlineSyncGraceS: int(env, "OFFLINE_SYNC_GRACE_S", 3600),

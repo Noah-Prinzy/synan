@@ -17,7 +17,7 @@ import type { AuditService } from "./audit.js";
 import { evaluateAccess } from "./decision.js";
 import { currentOf, eventRef } from "./event-ref.js";
 import type { AuthContext } from "./principal.js";
-import type { QrService } from "./qr.js";
+import { portalBatchCount, type QrService } from "./qr.js";
 import { nfcIdentifier } from "./scan-service.js";
 
 export function credentialRef(): string {
@@ -182,14 +182,16 @@ export class CredentialService {
     };
   }
 
-  /** A batch of consecutive short-lived signed portal codes (D-12, O-07). */
+  /** A batch of consecutive short-lived signed portal codes (D-12, O-07): longer during the event (D-41). */
   async portalCodes(attendeeId: string, eventId?: string): Promise<PortalCodeBatch> {
     const reg = await this.registrationFor(attendeeId, eventId);
     const cred = await this.repos.credentials.forRegistration(reg.id);
     if (!cred) throw new ContractError("NO_CREDENTIAL");
     if (cred.state === "revoked" || cred.state === "replaced") throw new ContractError("NO_CREDENTIAL", "This pass has been revoked.");
     const now = this.clock.now();
-    const { kid, codes } = await this.qr.portalBatch(cred.token_hash, now, this.config.qrBatchSize);
+    const event = await this.repos.events.byId(reg.event_id);
+    const count = portalBatchCount(now, { codeTtlS: this.config.qrCodeTtlS, baseCount: this.config.qrBatchSize, eventDayHours: this.config.qrEventDayHours }, event);
+    const { kid, codes } = await this.qr.portalBatch(cred.token_hash, now, count);
     return { kid, codes, rotate_every_s: this.config.qrCodeTtlS, server_time: new Date(now).toISOString() };
   }
 

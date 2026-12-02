@@ -164,7 +164,7 @@ const STAFF_SELF: readonly Access[] = ["security_staff", "speaker", "crew", "des
 export const meEndpoints = {
   myCredential: endpoint({ method: "GET", path: "/me/credential", access: ATTENDEE, query: MeCredentialQuery, response: MyCredential }),
   bindMyCredential: endpoint({ method: "POST", path: "/me/credential/bind", access: ATTENDEE, rateLimit: "auth", body: SelfBindRequest, response: MyCredential }),
-  myCodes: endpoint({ method: "GET", path: "/me/credential/codes", access: ATTENDEE, query: MeCredentialQuery, response: PortalCodeBatch }),
+  myCodes: endpoint({ method: "GET", path: "/me/credential/codes", access: ATTENDEE, rateLimit: "auth", query: MeCredentialQuery, response: PortalCodeBatch }),
   /**
    * Addition: "Email me a copy" on the pass screen — a fresh single-use emailed QR of the attendee's
    * own credential for that event, to the address on file (the previous emailed copy stops working).

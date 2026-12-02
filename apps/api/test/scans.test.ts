@@ -55,7 +55,11 @@ describe("portal QR: signed, short-lived, verifiable with public keys only (D-12
   });
 
   it("returns a batch of consecutive 60 s codes", () => {
-    expect(codes.codes).toHaveLength(15);
+    // The seed event is live, so the event-day batch (D-41) reaches past the 15-minute base batch, but never more than 4 hours past the current one-minute window.
+    // The exact window rules are in portal-window.test.ts.
+    expect(codes.codes.length).toBeGreaterThan(15); // proves the event-day rule reaches the endpoint
+    const span = Date.parse(codes.codes.at(-1)!.expires_at) - Date.parse(codes.codes[0]!.not_before);
+    expect(span).toBeLessThanOrEqual(4 * 3600_000 + 60_000);
     expect(codes.rotate_every_s).toBe(60);
     for (let i = 1; i < codes.codes.length; i++) expect(codes.codes[i]!.not_before).toBe(codes.codes[i - 1]!.expires_at);
   });
