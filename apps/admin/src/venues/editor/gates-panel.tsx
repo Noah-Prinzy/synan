@@ -13,7 +13,7 @@ import type { CheckpointDirection } from "@synan/contracts/enums";
 import type { Checkpoint } from "@synan/contracts/rest";
 import type { VenueDetail } from "@synan/mock/command";
 import { ActionButton, Badge, Button, Field, Select, TextInput, cn } from "@synan/ui/components";
-import { Notice, errorCopy, fieldErrors } from "../../kit";
+import { GUTTER_X, Notice, errorCopy, fieldErrors } from "../../kit";
 import { configure } from "../../live/backend";
 
 type GateKind = "perimeter" | "room";
@@ -247,9 +247,9 @@ export function GatesPanel({
       id="venue-gates"
       ref={sectionRef}
       aria-labelledby={headingId}
-      className="bg-surface-1 px-4 py-5 sm:px-6"
+      className={cn("bg-surface-1 py-5", GUTTER_X)}
     >
-      <div className="mx-auto flex max-w-260 flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 id={headingId} className="flex items-center gap-2 text-14 font-medium">

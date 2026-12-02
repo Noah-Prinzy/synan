@@ -27,7 +27,7 @@ export const RAIL_ROW = cn("grid min-h-10 items-center gap-3 py-1.5 text-13", RA
 export function Toolbar({ children, actions, className }: { children?: ReactNode; actions?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3", GUTTER_X, className)}>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 text-13 text-muted-foreground">{children}</div>
+      <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-4 gap-y-2 text-13 text-muted-foreground">{children}</div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );

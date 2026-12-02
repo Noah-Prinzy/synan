@@ -15,6 +15,7 @@ import { formatNumber } from "@synan/ui/data";
 import {
   EmptyState,
   ErrorState,
+  GUTTER_X,
   LoadingState,
   Notice,
   PageHeader,
@@ -64,7 +65,7 @@ export default function StaffPage() {
   };
 
   return (
-    <div className="flex min-h-full flex-col pb-10">
+    <div className="min-h-full pb-8">
       <PageHeader
         code="D11"
         title="Staff & shifts"
@@ -85,7 +86,7 @@ export default function StaffPage() {
         }
       />
 
-      <div className="mx-auto flex w-full max-w-260 flex-col gap-5 px-4 pt-5 sm:px-6">
+      <div className={cn("flex flex-col gap-3 pb-4 empty:hidden", GUTTER_X)}>
         {notice ? <Notice>{notice}</Notice> : null}
 
         {staff.status === "ready" && securityCount === 0 ? (
@@ -105,57 +106,60 @@ export default function StaffPage() {
             .
           </p>
         ) : null}
-
-        {staff.status === "loading" ? <LoadingState label="Loading staff…" rows={5} /> : null}
-        {staff.status === "error" ? (
-          <ErrorState title="Could not load staff" error={staff.error} onRetry={() => staff.reload()} />
-        ) : null}
-
-        {staff.status === "ready" && sorted.length === 0 ? (
-          <EmptyState
-            title="No staff yet"
-            action={
-              <Button variant="primary" size="compact" onClick={() => openInvite("security_staff")}>
-                <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-                Invite staff
-              </Button>
-            }
-          >
-            <p>Invite security staff to operate gate scanners, desk clerks for wristband desks, or organisers to manage events.</p>
-          </EmptyState>
-        ) : null}
-
-        {staff.status === "ready" && sorted.length > 0 ? (
-          <Table label="Staff members">
-            <thead>
-              <tr>
-                <Th>Name</Th>
-                <Th>Email</Th>
-                <Th fit>Role</Th>
-                <Th fit>Second factor</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((member) => (
-                <tr key={member.id} className={rowClass}>
-                  <Td className="font-medium">{member.name}</Td>
-                  <Td className="font-mono text-12 text-muted-foreground">{member.email}</Td>
-                  <Td fit>
-                    <Badge tone={member.role === "security_staff" ? "brand" : "neutral"} className="text-11">
-                      {ROLE_COPY[member.role].label}
-                    </Badge>
-                  </Td>
-                  <Td fit>
-                    <span className={cn("text-12", member.mfa_enrolled ? "text-foreground" : "text-muted-foreground")}>
-                      {member.mfa_enrolled ? "Enrolled" : "Not set"}
-                    </span>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : null}
       </div>
+
+      {staff.status === "loading" ? <LoadingState label="Loading staff…" rows={5} /> : null}
+      {staff.status === "error" ? (
+        <ErrorState title="Could not load staff" error={staff.error} onRetry={() => staff.reload()} />
+      ) : null}
+
+      {staff.status === "ready" && sorted.length === 0 ? (
+        <EmptyState
+          title="No staff yet"
+          action={
+            <Button variant="primary" size="compact" onClick={() => openInvite("security_staff")}>
+              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+              Invite staff
+            </Button>
+          }
+        >
+          <p>Invite security staff to operate gate scanners, desk clerks for wristband desks, or organisers to manage events.</p>
+        </EmptyState>
+      ) : null}
+
+      {staff.status === "ready" && sorted.length > 0 ? (
+        <Table label="Staff members">
+          <thead>
+            <tr>
+              <Th>Name</Th>
+              <Th className="hidden md:table-cell">Email</Th>
+              <Th fit>Role</Th>
+              <Th fit className="hidden sm:table-cell">Second factor</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((member) => (
+              <tr key={member.id} className={rowClass}>
+                <Td className="max-w-0 min-w-40">
+                  <span className="block truncate font-medium">{member.name}</span>
+                  <span className="block truncate font-mono text-12 text-muted-foreground md:hidden">{member.email}</span>
+                </Td>
+                <Td className="hidden font-mono text-12 text-muted-foreground md:table-cell">{member.email}</Td>
+                <Td fit>
+                  <Badge tone={member.role === "security_staff" ? "brand" : "neutral"} className="text-11">
+                    {ROLE_COPY[member.role].label}
+                  </Badge>
+                </Td>
+                <Td fit className="hidden sm:table-cell">
+                  <span className={cn("text-12", member.mfa_enrolled ? "text-foreground" : "text-muted-foreground")}>
+                    {member.mfa_enrolled ? "Enrolled" : "Not set"}
+                  </span>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : null}
 
       <InviteStaffDialog
         open={inviteOpen}

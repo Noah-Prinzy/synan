@@ -15,7 +15,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { Copy, Plus, Search } from "lucide-react";
 import type { EventState } from "@synan/contracts/enums";
 import type { EventRow } from "@synan/mock/command";
-import { ActionButton, Button, TextInput, buttonClass } from "@synan/ui/components";
+import { ActionButton, Button, TextInput, buttonClass, cn } from "@synan/ui/components";
 import { formatNumber } from "@synan/ui/data";
 import {
   EVENT_STATE_VIEW,
@@ -236,12 +236,12 @@ function EventTable({
       <thead>
         <tr>
           <Th>Title</Th>
-          <Th>Venue</Th>
-          <Th fit>Dates</Th>
+          <Th className="hidden lg:table-cell">Venue</Th>
+          <Th fit className="hidden md:table-cell">Dates</Th>
           <Th fit>State</Th>
-          <Th numeric fit>Registrations</Th>
-          <Th fit>Last edited</Th>
-          <Th fit>
+          <Th numeric fit className="hidden sm:table-cell">Registrations</Th>
+          <Th fit className="hidden lg:table-cell">Last edited</Th>
+          <Th fit className="hidden sm:table-cell">
             <span className="sr-only">Actions</span>
           </Th>
         </tr>
@@ -249,12 +249,20 @@ function EventTable({
       <tbody>
         {rows.map((row) => (
           <tr key={row.id} className={rowClass}>
-            <Td className="max-w-80">
+            <Td className="max-w-0 min-w-44 py-2 lg:max-w-80">
               <Link to={eventHref(row)} className={`${linkClass} block truncate`}>
                 {row.title || <span className="text-muted-foreground">Untitled draft</span>}
               </Link>
+              {/* Below the widths that show the Venue and Dates columns, the same facts sit under the title. */}
+              <span className="mt-0.5 block truncate text-12 text-muted-foreground lg:hidden">
+                <span className="md:hidden">
+                  {row.starts_at && row.ends_at ? formatDateRange(row.starts_at, row.ends_at, row.timezone) : "Dates not set"}
+                  {row.venue ? " · " : null}
+                </span>
+                {row.venue?.name}
+              </span>
             </Td>
-            <Td className="max-w-52 text-muted-foreground">
+            <Td className="hidden max-w-52 text-muted-foreground lg:table-cell">
               {row.venue ? (
                 <span className="block truncate" title={row.venue.city ? `${row.venue.name} · ${row.venue.city}` : row.venue.name}>
                   <span className="text-foreground/90">{row.venue.name}</span>
@@ -264,7 +272,7 @@ function EventTable({
                 "—"
               )}
             </Td>
-            <Td fit>
+            <Td fit className="hidden md:table-cell">
               {row.starts_at && row.ends_at ? (
                 <>
                   <span className="font-mono text-12 tabular-nums">{formatDateRange(row.starts_at, row.ends_at, row.timezone)}</span>
@@ -281,18 +289,18 @@ function EventTable({
             <Td fit>
               <EventStateChip state={row.state} />
             </Td>
-            <Td numeric fit className={row.registrations === 0 ? "text-muted-foreground" : undefined}>
+            <Td numeric fit className={cn("hidden sm:table-cell", row.registrations === 0 && "text-muted-foreground")}>
               {row.state === "draft" ? "—" : formatNumber(row.registrations)}
             </Td>
             {/* One line: when, then who (beside it on a wide screen; on hover and for screen readers otherwise). */}
-            <Td fit className="text-12 text-muted-foreground" title={`${formatStamp(row.updated_at, row.timezone)} by ${row.updated_by}`}>
+            <Td fit className="hidden text-12 text-muted-foreground lg:table-cell" title={`${formatStamp(row.updated_at, row.timezone)} by ${row.updated_by}`}>
               <span className="font-mono tabular-nums text-foreground/80">{formatStamp(row.updated_at, row.timezone)}</span>
               <span className="sr-only 2xl:not-sr-only 2xl:ml-2 2xl:whitespace-nowrap">
                 <span className="sr-only">by </span>
                 {row.updated_by}
               </span>
             </Td>
-            <Td fit className="text-right">
+            <Td fit className="hidden text-right sm:table-cell">
               <ActionButton
                 action={() => onDuplicate(row)}
                 doneLabel="Copied"
