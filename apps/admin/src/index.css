@@ -8,7 +8,7 @@
 @import "@fontsource-variable/fraunces/opsz.css";
 
 /* The palette lives in packages/ui/src/styles/theme.css. Admin is an instrument: no decoration,
-   no animation (D-37; index.html sets data-motion="none"), a plain ground. */
+   a plain ground, and only the small functional motion described under "Motion" below. */
 
 /* -------------------------------------------------------------------------------------------
    Ledger (D-38, docs/05 §2.2): the Admin Command reads like a printed report. Titles and the big
@@ -27,6 +27,81 @@
   --background: #fbfaf6; /* paper; ink 17.6:1 */
   --surface: var(--background);
   --depth: none;
+}
+
+/* -------------------------------------------------------------------------------------------
+   Motion (D-37 as amended 2026-12-02). The console stays still: nothing moves on live data, counts,
+   the map or lists. Motion only answers the operator:
+     press        a control dips 1px the instant it is pressed, eases back in 100ms
+     pop          a menu or the alert panel appears in 150ms (fade and a 4px rise)
+     dialog       a dialog opens in 200ms (fade and a 8px rise), its scrim fades with it
+     sheet        the phone menu and a detail side panel slide in from the right in 280ms
+   Ease-out, transform and opacity only. Closing is instant (the content is gone at once, so there is
+   nothing to animate out). index.html sets data-motion="calm" on <html>, or "none" when the device
+   asks for reduced motion; "none" (theme.css) and the media query below both turn every one off.
+   Under "calm" every other animation and transition in the shared kit stays off, as before.
+   ------------------------------------------------------------------------------------------- */
+:root {
+  --motion-instant: 100ms;
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-page: 250ms;
+  --motion-sheet: 280ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Everything off except the named movements. */
+:root[data-motion="calm"] *:not(.pressable, .motion-pop, .motion-sheet, dialog),
+:root[data-motion="calm"] *::before,
+:root[data-motion="calm"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-rise, 4px));
+  }
+}
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-slide {
+  from {
+    opacity: 0.6;
+    transform: translateX(2rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="calm"] .pressable {
+    animation: none !important;
+    transition: transform var(--motion-instant) var(--motion-ease) !important;
+  }
+  :root[data-motion="calm"] .pressable:active:not(:disabled) {
+    transition-duration: 0ms !important;
+  }
+  :root[data-motion="calm"] .motion-pop {
+    animation: motion-rise var(--motion-fast) var(--motion-ease) both !important;
+    transition: none !important;
+  }
+  :root[data-motion="calm"] dialog {
+    transition: none !important;
+  }
+  :root[data-motion="calm"] dialog[open]:not(.motion-sheet) {
+    --motion-rise: 8px;
+    animation: motion-rise var(--motion-base) var(--motion-ease) both !important;
+  }
+  :root[data-motion="calm"] dialog[open]::backdrop {
+    animation: motion-fade var(--motion-base) var(--motion-ease) both;
+  }
+  :root[data-motion="calm"] dialog[open].motion-sheet,
+  :root[data-motion="calm"] .motion-sheet:not(dialog) {
+    animation: motion-slide var(--motion-sheet) var(--motion-ease) both !important;
+  }
 }
 
 /* The serif reads best a weight lighter than the sans it replaces. */

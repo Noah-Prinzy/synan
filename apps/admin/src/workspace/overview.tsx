@@ -62,8 +62,9 @@ const QUICK_LINKS = [
   ["settings", "Settings", "Name, capacity, retention, close"],
 ] as const;
 
-/** Panels in the main column pad 16px, the same as the readiness checklist beside them. */
-const PANEL_HEAD = "sm:px-4!";
+/** Panels in the main column sit on the column's own gutter, so their titles line up with the page
+    title, the figures above and the tabs (no second inset inside the column). */
+const PANEL_HEAD = "px-0! sm:px-0!";
 
 export default function WorkspaceOverview() {
   const { event, venue } = useWorkspaceEvent();
@@ -101,11 +102,11 @@ export default function WorkspaceOverview() {
       <Kpis live={live} summary={summary} counts={counts} />
 
       <div className={SPLIT}>
-        <div className="flex min-w-0 flex-col gap-6 px-4 py-6 sm:px-6 2xl:px-8">
+        <div className="flex min-w-0 flex-col gap-6 px-4 pb-6 sm:px-6 2xl:px-8">
           {over ? (
             <section aria-labelledby="ov-over" className="">
               <SectionHead id="ov-over" title="The event is over" className={PANEL_HEAD} />
-              <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 py-4">
                 <p className="max-w-[60ch] text-13 leading-relaxed text-muted-foreground">
                   Closed {event.closed_at ? <span className="font-mono text-foreground tabular-nums">{formatStamp(event.closed_at, tz)}</span> : null}. The
                   summary shows how it went: attendance, the occupancy curve, the busiest rooms and gates, and the downloads.
@@ -116,7 +117,7 @@ export default function WorkspaceOverview() {
               </div>
             </section>
           ) : readiness.status === "loading" ? (
-            <LoadingState label="Checking readiness…" className="px-4 sm:px-4" />
+            <LoadingState label="Checking readiness…" className="px-0 sm:px-0" />
           ) : readiness.status === "error" ? (
             <ErrorState title="Could not check readiness" error={readiness.error} onRetry={() => readiness.reload()} className="m-0 sm:m-0" />
           ) : event.state !== "draft" ? (
@@ -141,13 +142,13 @@ export default function WorkspaceOverview() {
                 </Link>
               }
             />
-            {sessions.status === "loading" ? <LoadingState label="Loading sessions…" className="px-4 py-4 sm:px-4" /> : null}
+            {sessions.status === "loading" ? <LoadingState label="Loading sessions…" className="px-0 py-4 sm:px-0" /> : null}
             {sessions.status === "error" ? (
-              <ErrorState title="Could not load the sessions" error={sessions.error} onRetry={() => sessions.reload()} className="m-4 sm:m-4" />
+              <ErrorState title="Could not load the sessions" error={sessions.error} onRetry={() => sessions.reload()} className="mx-0 my-4 sm:mx-0 sm:my-4" />
             ) : null}
             {sessions.status === "ready" ? (
               upcoming.length === 0 ? (
-                <p className="max-w-[68ch] px-4 py-4 text-13 text-muted-foreground">
+                <p className="max-w-[68ch] py-4 text-13 text-muted-foreground">
                   {sessionList.length === 0
                     ? "No sessions yet. Add them in the schedule: they make up the attendee agenda."
                     : over
@@ -161,7 +162,7 @@ export default function WorkspaceOverview() {
                     return (
                       <li
                         key={s.id}
-                        className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-4 px-4 py-2.5 sm:grid-cols-[8rem_minmax(0,1fr)_auto]"
+                        className="grid min-h-12 grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-4 py-2.5 sm:grid-cols-[8rem_minmax(0,1fr)_auto]"
                       >
                         <span className="min-w-0">
                           <span className="block font-mono text-13 tabular-nums">
@@ -324,20 +325,22 @@ function PublishedReadiness({ items, eventId, venueId }: { items: ReadinessItem[
 
   if (allClear && !open) {
     return (
-      <section aria-labelledby="ov-ready" className="">
-        <header className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 px-4">
-          <h2 id="ov-ready" className="py-2 text-13 font-medium">
-            Readiness
-          </h2>
-          <p role="status" className="flex items-center gap-1.5 py-2 text-12 text-success">
-            <SignalShape state="ok" /> {state.text}
-          </p>
-        </header>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 pr-2 pl-4">
-          <p className="text-13 text-muted-foreground">
+      <section aria-labelledby="ov-ready">
+        <SectionHead
+          id="ov-ready"
+          title="Readiness"
+          className={PANEL_HEAD}
+          meta={
+            <span role="status" className="flex items-center gap-1.5 text-success">
+              <SignalShape state="ok" /> {state.text}
+            </span>
+          }
+        />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+          <p className="text-13 text-foreground">
             All {items.length} checks pass. Nothing needs attention.
           </p>
-          <button type="button" className={ROW_ACTION} aria-expanded={false} onClick={() => setOpen(true)}>
+          <button type="button" className={cn(ROW_ACTION, "-mr-2.5")} aria-expanded={false} onClick={() => setOpen(true)}>
             Show the checks
           </button>
         </div>

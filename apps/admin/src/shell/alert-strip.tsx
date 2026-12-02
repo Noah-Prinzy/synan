@@ -148,7 +148,7 @@ export function AlertNotice() {
           role="dialog"
           aria-label="Alerts"
           tabIndex={-1}
-          className={cn("absolute top-full right-0 z-40 mt-1 flex max-h-[calc(100dvh-5rem)] w-[26rem] flex-col outline-none max-sm:fixed max-sm:inset-x-2 max-sm:top-15 max-sm:w-auto", MENU_PANEL)}
+          className={cn("motion-pop absolute top-full right-0 z-40 mt-1 flex max-h-[calc(100dvh-5rem)] w-[26rem] flex-col outline-none max-sm:fixed max-sm:inset-x-2 max-sm:top-15 max-sm:w-auto", MENU_PANEL)}
         >
           <AlertPanel alerts={openAlerts} acked={acked} ready={load.status === "ready"} onNavigate={() => close(false)} />
         </div>

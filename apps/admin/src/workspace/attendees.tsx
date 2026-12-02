@@ -288,7 +288,7 @@ export default function WorkspaceAttendees() {
           )}
         </section>
         {panel && selected ? (
-          <aside aria-labelledby="attendee-panel" className="min-w-0 ">
+          <aside aria-labelledby="attendee-panel" className="motion-sheet min-w-0">
             <div className="sticky top-0">
               <SectionHead
                 id="attendee-panel"

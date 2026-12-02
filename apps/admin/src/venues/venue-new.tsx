@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ActionButton, Field, TextInput, buttonClass } from "@synan/ui/components";
 import type { CreateVenueBody } from "@synan/mock/command";
-import { FormColumn, Notice, PageHeader, TimeZoneSelect, errorCopy, fieldErrors, linkClass, useDocumentTitle } from "../kit";
+import { FormColumn, Notice, PageHeader, SPLIT, SectionHead, TimeZoneSelect, errorCopy, fieldErrors, linkClass, useDocumentTitle } from "../kit";
 import { configure } from "../live/backend";
 import { FloorsField, newFloor, type FloorItem } from "./floors-field";
 
@@ -222,8 +222,10 @@ export default function VenueNew() {
         meta="Name the building and its floors. Next you draw its zones and rooms."
       />
 
-      <div className="xl:grid xl:grid-cols-[minmax(0,40rem)_minmax(16rem,24rem)] xl:gap-6 2xl:grid-cols-[minmax(0,40rem)_26rem] 2xl:gap-8">
-        <FormColumn>
+      {/* The form at a readable width on the gutter; what happens next in the right-hand rail (SPLIT),
+          the same rail the event workspace uses, so a wide screen is closed on both sides. */}
+      <div className={SPLIT}>
+        <FormColumn className="pt-2">
           <form
             noValidate
             onSubmit={(event: FormEvent) => event.preventDefault()}
@@ -242,9 +244,7 @@ export default function VenueNew() {
             ) : null}
 
             <section aria-labelledby="venue-building" className="flex flex-col gap-4">
-              <h2 id="venue-building" className="pb-2 text-13 font-medium">
-                The building
-              </h2>
+              <SectionHead id="venue-building" title="The building" className="px-0! sm:px-0!" />
               <Field label="Name" id="venue-name" error={errors.name} hint="As attendees know it, e.g. Kololo Pavilion.">
                 <TextInput
                   value={draft.name}
@@ -289,9 +289,7 @@ export default function VenueNew() {
             </section>
 
             <section aria-labelledby="venue-rooms" className="flex flex-col gap-4">
-              <h2 id="venue-rooms" className="pb-2 text-13 font-medium">
-                Rooms
-              </h2>
+              <SectionHead id="venue-rooms" title="Rooms" className="px-0! sm:px-0!" />
               <Field
                 label="Default room capacity"
                 id="venue-capacity_default"
@@ -335,9 +333,9 @@ export default function VenueNew() {
           </form>
         </FormColumn>
 
-        <aside aria-label="What happens next" className="hidden py-6 xl:sticky xl:top-0 xl:block xl:self-start">
-          <h2 className="pb-2 text-13 font-medium">What happens next</h2>
-          <ol className="text-13">
+        <aside aria-labelledby="venue-next" className="hidden min-w-0 pt-2 pb-6 lg:sticky lg:top-0 lg:block lg:self-start">
+          <SectionHead id="venue-next" title="What happens next" />
+          <ol className="px-4 text-13 sm:px-5">
             {[
               ["Create the venue", "Its name, city, time zone and floors."],
               ["Draw its zones", "Drag on the grid: one zone per hall, wing or garden."],
@@ -345,10 +343,10 @@ export default function VenueNew() {
               ["Publish the layout", "Gates and the Command Center map use it from then on."],
             ].map(([title, text], index) => (
               <li key={title} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 py-3">
-                <span className={`font-mono text-12 tabular-nums ${index === 0 ? "text-foreground" : "text-muted-foreground"}`}>{index + 1}</span>
+                <span className={`font-mono text-13 tabular-nums ${index === 0 ? "text-foreground" : "text-muted-foreground"}`}>{index + 1}</span>
                 <span>
-                  <span className={index === 0 ? "text-foreground" : "text-foreground/80"}>{title}</span>
-                  <span className="mt-0.5 block text-12 text-muted-foreground">{text}</span>
+                  <span className={index === 0 ? "font-medium text-foreground" : "text-foreground"}>{title}</span>
+                  <span className="mt-0.5 block text-13 text-muted-foreground">{text}</span>
                 </span>
               </li>
             ))}

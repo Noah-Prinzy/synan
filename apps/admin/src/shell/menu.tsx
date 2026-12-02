@@ -97,7 +97,7 @@ export function Menu({
           id={id}
           role="menu"
           onKeyDown={onKey}
-          className={`absolute top-full z-40 mt-1 max-h-[calc(100dvh-5rem)] w-max max-w-[min(26rem,calc(100vw-1rem))] min-w-[max(16rem,100%)] overflow-y-auto overscroll-contain py-2 text-13 ${MENU_PANEL} max-sm:fixed max-sm:inset-x-2 max-sm:top-15 max-sm:w-auto max-sm:max-w-none max-sm:min-w-0 ${
+          className={`motion-pop absolute top-full z-40 mt-1 max-h-[calc(100dvh-5rem)] w-max max-w-[min(26rem,calc(100vw-1rem))] min-w-[max(16rem,100%)] overflow-y-auto overscroll-contain py-2 text-13 ${MENU_PANEL} max-sm:fixed max-sm:inset-x-2 max-sm:top-15 max-sm:w-auto max-sm:max-w-none max-sm:min-w-0 ${
             align === "end" ? "right-0" : "left-0"
           }`}
         >
@@ -124,7 +124,7 @@ export function MenuItem({
       tabIndex={-1}
       aria-current={current || undefined}
       onClick={onSelect}
-      className="relative flex min-h-10 w-full items-center gap-3 px-4 py-1.5 text-left before:absolute before:inset-y-3 before:left-0 before:w-0.5 hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:-outline-offset-2 aria-current:bg-surface-2 aria-current:before:bg-brand pointer-coarse:min-h-11"
+      className="pressable relative flex min-h-10 w-full items-center gap-3 px-4 py-1.5 text-left before:absolute before:inset-y-3 before:left-0 before:w-0.5 hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:-outline-offset-2 aria-current:bg-surface-2 aria-current:before:bg-brand pointer-coarse:min-h-11"
     >
       {children}
     </button>

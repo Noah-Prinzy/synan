@@ -218,7 +218,7 @@ function Lookup() {
           )}
         </section>
         {panel && selected ? (
-          <aside aria-labelledby="lookup-person" className="min-w-0 xl:col-span-5 ">
+          <aside aria-labelledby="lookup-person" className="motion-sheet min-w-0 xl:col-span-5">
             <div className="sticky top-0">
               <SectionHead
                 id="lookup-person"

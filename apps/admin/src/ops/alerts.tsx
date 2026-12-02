@@ -17,7 +17,7 @@ import type { AlertState, Severity } from "@synan/contracts/enums";
 import { ActionButton, Button, Dialog, cn } from "@synan/ui/components";
 import { SignalShape, StatusDot, formatClock } from "@synan/ui/data";
 import { useSession } from "../access/session";
-import { EmptyState, FilterChips, GUTTER_X, ICON_BUTTON, PageHeader, SectionHead, TYPE, useDocumentTitle, zoneLabel } from "../kit";
+import { EmptyState, FilterChips, GUTTER_X, ICON_BUTTON, PageHeader, SectionHead, useDocumentTitle, zoneLabel } from "../kit";
 import { ALERT_KIND_LABEL, SEVERITY_ORDER, SEVERITY_VIEW } from "../live/alert-copy";
 import { useCommand } from "../live/context";
 import { useNow } from "../live/hooks";
@@ -158,7 +158,14 @@ function AlertsInbox() {
           ) : (
             <>
               {/* One column head for every band, so the bands read as one list. */}
-              <div aria-hidden="true" className={cn("hidden h-9 items-center gap-x-4 sm:grid", ROW_COLS, GUTTER_X, TYPE.label)}>
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "hidden h-9 items-center gap-x-4 font-mono text-12 tracking-[0.08em] text-muted-foreground uppercase shadow-[inset_0_-1px_0_var(--foreground)] sm:grid",
+                  ROW_COLS,
+                  GUTTER_X,
+                )}
+              >
                 <span>Alert</span>
                 <span className="hidden @3xl:block">Raised</span>
                 <span>State</span>
@@ -171,7 +178,7 @@ function AlertsInbox() {
           )}
         </div>
         {panel ? (
-          <aside aria-labelledby="alert-detail-title" className="min-w-0 xl:col-span-5 2xl:col-span-4">
+          <aside aria-labelledby="alert-detail-title" className="motion-sheet min-w-0 xl:col-span-5 2xl:col-span-4">
             <div className="sticky top-0 max-h-[calc(100dvh-8rem)] overflow-y-auto">
               <SectionHead
                 title="Alert"

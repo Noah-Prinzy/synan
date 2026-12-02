@@ -45,7 +45,7 @@ export function PhoneNav({ groups }: { groups: NavSection[] }) {
           event.preventDefault();
           setOpen(false);
         }}
-        className="m-0 h-dvh max-h-dvh w-full max-w-none flex-col bg-solid p-0 text-13 text-foreground backdrop:bg-scrim open:flex"
+        className="motion-sheet m-0 h-dvh max-h-dvh w-full max-w-none flex-col bg-solid p-0 text-13 text-foreground backdrop:bg-scrim open:flex"
       >
         <div className="flex h-14 shrink-0 items-center justify-between pr-2 pl-4">
           <Wordmark small className="text-17" />
@@ -54,7 +54,7 @@ export function PhoneNav({ groups }: { groups: NavSection[] }) {
             <span className="sr-only">Close menu</span>
           </button>
         </div>
-        <nav aria-label="Admin" className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-10">
+        <nav aria-label="Admin" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-10">
           {groups.map((group) => (
             <section key={group.label} className="mb-8" aria-labelledby={`phone-nav-${group.label}`}>
               <h2

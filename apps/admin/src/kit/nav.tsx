@@ -33,7 +33,7 @@ export function RouteTabs({ items, label, className }: { items: TabItem[]; label
               end={item.end}
               className={({ isActive }) =>
                 cn(
-                  "relative flex h-11 items-center gap-2 px-3 text-15 whitespace-nowrap focus-visible:-outline-offset-2",
+                  "pressable relative flex h-11 items-center gap-2 px-3 text-15 whitespace-nowrap focus-visible:-outline-offset-2",
                   "after:absolute after:bottom-1 after:left-1/2 after:h-0.5 after:w-4 after:-translate-x-1/2",
                   isActive
                     ? "font-medium text-foreground after:bg-brand"
@@ -43,7 +43,7 @@ export function RouteTabs({ items, label, className }: { items: TabItem[]; label
             >
               {item.label}
               {item.badge !== undefined ? (
-                <span className="font-mono text-11 text-muted-foreground tabular-nums">{item.badge}</span>
+                <span className="font-mono text-12 text-muted-foreground tabular-nums">{item.badge}</span>
               ) : null}
             </NavLink>
           </li>

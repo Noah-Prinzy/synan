@@ -224,7 +224,8 @@ This surface is the instrument (D-01, D-37), set as a printed report (D-38, the 
 [05 §2.2](05-design-system.md)): a full-width top bar, the figures in one strip, serif titles on
 flat paper, an ink rule under each section heading, hairlines between table rows, mono times and
 ids. No hero imagery, no decorative
-cards, and no animation at all.
+cards, and only small functional motion (D-39): presses, menus, dialogs and side panels; nothing
+that shows live data moves.
 
 **Sign-in and the second factor.** Operators sign in with email and password. The sign-in screen
 replaces whatever screen was asked for, and returns to it afterwards if the role may open it;
@@ -402,7 +403,7 @@ Table of venues: name, city, rooms, capacity, active events. Single primary acti
 **D2b · New venue `/admin/venues/new`**
 Name, city, IANA timezone, floors, optional capacity default. Creating an empty venue routes straight into
 D3 so a venue is never left with zero zones; `Cancel` returns to the list with the draft kept in local
-storage for the session.
+storage for the session. "What happens next" sits in the right-hand rail from 1024px.
 
 **D3 · Spatial editor `/admin/venues/:id`**
 One page in four parts, as tabs kept in the address (`?part=building|spaces|map|gates`; `?edit=1`
@@ -457,7 +458,9 @@ Overview, or the summary (D13c) for a closed event.
   live, email domain verified, staff assigned).
 - *Rooms & rules:* a matrix of tier × room with permit/deny cells (P-04). Changes show a diff and a
   `republish rules` action, because silently changing access mid-event is dangerous.
-- *Settings:* timezone, capacity policy overrides, retention, danger zone (close / archive).
+- *Settings:* timezone, capacity policy overrides, retention, danger zone (close / archive). The
+  forms sit beside a section list in the right-hand rail; capacity overrides run as a grid of two
+  columns from tablet width, three at 2xl.
 
 **D7 · Attendees `/admin/attendees`**
 Dense table: name, email, tier, state, credential state, band UID (mono, truncated), last scan. Filters:

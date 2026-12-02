@@ -21,6 +21,8 @@ import {
   fieldErrors,
   formatDate,
   formatStamp,
+  SPLIT,
+  SectionHead,
   linkClass,
   useDocumentTitle,
   zoneLabel,
@@ -28,6 +30,7 @@ import {
 import { configure } from "../live/backend";
 import { useCommand } from "../live/context";
 import { ReadOnlyNote, eventRooms, useWorkspaceEvent } from "./parts/context";
+import { RAIL_X, RailNote } from "./parts/layout";
 import { DangerZone } from "./parts/danger-zone";
 
 const SECTIONS = [
@@ -44,41 +47,48 @@ export default function WorkspaceSettings() {
   return (
     <div className="pb-10">
       {readOnly ? <ReadOnlyNote event={event} what="its settings" /> : null}
-      <div className="xl:grid xl:grid-cols-[minmax(0,40rem)_minmax(0,18rem)] xl:gap-16">
-        <div className="flex w-full max-w-160 flex-col gap-12 px-4 py-8 sm:px-6 2xl:px-8">
+      {/* The forms on the page gutter, the section list in the same right-hand rail every other
+          tab uses (SPLIT), so the page fills a wide screen without stretching a field. */}
+      <div className={SPLIT}>
+        <div className="flex min-w-0 flex-col gap-12 px-4 py-6 sm:px-6 2xl:px-8">
           <Basics event={event} readOnly={readOnly} onSaved={replace} />
           <Capacity event={event} readOnly={readOnly} onSaved={replace} />
           <Retention event={event} readOnly={readOnly} onSaved={replace} />
           <section aria-labelledby="settings-danger" className="flex scroll-mt-4 flex-col gap-4">
             <FormHead id="settings-danger" title="Danger zone" />
-            <DangerZone event={event} onChanged={replace} />
+            <div className={FORM_W}>
+              <DangerZone event={event} onChanged={replace} />
+            </div>
           </section>
         </div>
-        <aside aria-label="On this page" className="hidden py-8 xl:block">
-          <nav aria-label="Settings sections" className="sticky top-8">
-            <h2 className="pb-2 text-13 font-medium">On this page</h2>
+        <aside aria-label="On this page" className="hidden min-w-0 py-6 lg:block">
+          <nav aria-labelledby="settings-toc" className="sticky top-0">
+            <SectionHead id="settings-toc" title="On this page" />
             <ul className="text-13">
               {SECTIONS.map(([id, label]) => (
-                <li key={id} className="">
+                <li key={id}>
                   <a
                     href={`#${id}`}
-                    className="flex min-h-10 items-center text-muted-foreground transition-colors duration-120 ease-standard hover:text-foreground focus-visible:text-foreground motion-reduce:transition-none"
+                    className={cn("flex min-h-10 items-center text-foreground hover:bg-surface-2 focus-visible:bg-surface-2", RAIL_X)}
                   >
                     {label}
                   </a>
                 </li>
               ))}
             </ul>
-            <p className="mt-5 text-12 leading-relaxed text-muted-foreground">
-              Each section saves on its own. Access rules are changed in Rooms &amp; rules, where a change is shown as a diff before
-              it is republished.
-            </p>
+            <RailNote>
+              Each section saves on its own. Access rules are changed in Rooms &amp; rules, where a change is shown as a diff before it
+              is republished.
+            </RailNote>
           </nav>
         </aside>
       </div>
     </div>
   );
 }
+
+/** Fields stop at a readable width; the capacity grid uses the whole column. */
+const FORM_W = "w-full max-w-160";
 
 /** A section's save row: what is unsaved, and the save button. */
 function SaveRow({ dirty, children, note }: { dirty: boolean; children: ReactNode; note?: ReactNode }) {
@@ -92,16 +102,9 @@ function SaveRow({ dirty, children, note }: { dirty: boolean; children: ReactNod
   );
 }
 
-/** A section's heading inside the form column: a ruled label, flush with the fields below. */
+/** A section's heading: the Ledger section head (mono label over an ink rule), flush with the fields. */
 function FormHead({ id, title, meta }: { id: string; title: string; meta?: ReactNode }) {
-  return (
-    <header className="flex items-baseline justify-between gap-3 pb-2">
-      <h2 id={id} className="text-15 font-medium">
-        {title}
-      </h2>
-      {meta ? <span className="text-12 text-muted-foreground">{meta}</span> : null}
-    </header>
-  );
+  return <SectionHead id={id} title={title} meta={meta} className="px-0! sm:px-0!" />;
 }
 
 function useSaveFailure() {
@@ -165,6 +168,7 @@ function Basics({ event, readOnly, onSaved }: { event: EventRecord; readOnly: bo
   return (
     <section aria-labelledby="settings-basics" className="flex scroll-mt-4 flex-col gap-4">
       <FormHead id="settings-basics" title="Basics" />
+      <div className={cn(FORM_W, "flex flex-col gap-4")}>
       <Field label="Name" error={errors.title} hint="Shown on passes, in discovery and in the event selector.">
         <TextInput
           value={title}
@@ -206,6 +210,7 @@ function Basics({ event, readOnly, onSaved }: { event: EventRecord; readOnly: bo
           </ActionButton>
         </SaveRow>
       )}
+      </div>
     </section>
   );
 }
@@ -278,11 +283,11 @@ function Capacity({ event, readOnly, onSaved }: { event: EventRecord; readOnly: 
         <p className="text-13 text-muted-foreground">This event uses no rooms yet.</p>
       ) : null}
       {rooms.length > 0 ? (
-        <ul className="">
+        <ul className="grid gap-x-10 md:grid-cols-2 2xl:grid-cols-3">
           {rooms.map((room) => {
             const id = `cap-${room.id}`;
             return (
-              <li key={room.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-2">
+              <li key={room.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-2">
                 <label htmlFor={id} className="min-w-0 pt-1.5 text-13">
                   <span className="block truncate">{room.name}</span>
                   <span className="block text-12 text-muted-foreground">
@@ -376,6 +381,7 @@ function Retention({ event, readOnly, onSaved }: { event: EventRecord; readOnly:
   return (
     <section aria-labelledby="settings-retention" className="flex scroll-mt-4 flex-col gap-4">
       <FormHead id="settings-retention" title="Retention" />
+      <div className={cn(FORM_W, "flex flex-col gap-4")}>
       <Field label="Grace period before deletion" error={error} className="max-w-60">
         <TextInput
           inputMode="numeric"
@@ -413,6 +419,7 @@ function Retention({ event, readOnly, onSaved }: { event: EventRecord; readOnly:
           </ActionButton>
         </SaveRow>
       )}
+      </div>
     </section>
   );
 }

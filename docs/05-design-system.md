@@ -41,7 +41,7 @@ layout expression they are allowed.
 | Character | Calm: one statement per screen, generous space; the event page alone is rich | An instrument: dense, exact | An instrument: one decision at a time |
 | Layout | A minimal top bar, one centred column, soft tonal panels; the event page opens on its picture | A full-width top bar, the figures in one strip, set as a printed report on flat paper: serif titles, ink rules under headings, hairlines between rows (D-38, §2.2). No cards, no depth | Viewfinder and one verdict panel, in ruled cells (not part of D-37) |
 | Body size | 17px | 13px (14px in the top bar) | Verdict word at 96px |
-| Motion | Arrivals, the living background; pictures fading in once; the reward tick. Text never moves | None at all: state changes are instant. Live data interpolates; nothing animates | State changes only |
+| Motion | Arrivals, the living background; pictures fading in once; the reward tick. Text never moves | Small functional motion only (D-39, §2.2): press, menus, dialogs and side panels. Live data, counts, the map and lists never move | State changes only |
 | Imagery | The event picture, or the designed no-photo cover | None | None |
 | Target | Mobile-first 360–430, deliberate two-column at 1024+ | 1440–1920; a phone layout below 640 | Venue-owned Android phone or tablet, one-handed |
 
@@ -76,7 +76,8 @@ from any reference beyond the one field.
 The owner chose this look on 2026-12-02 from working mock-ups of three directions (Control room,
 Ledger, Soft console). The console reads like a printed report: calm, exact, and easy to scan on
 a wall display. It replaces the tonal panels of D-37 on this surface only; the top bar, the
-layout, the 13px body, the square corners and "no animation" are unchanged.
+layout, the 13px body and the square corners are unchanged. Motion: small functional motion only
+(D-39, below).
 
 | Element | As built |
 | --- | --- |
@@ -90,6 +91,16 @@ layout, the 13px body, the square corners and "no animation" are unchanged.
 It lives in `apps/admin/src/index.css` and touches no shared token: the Attendee Portal and the
 Gate Scanner are unchanged. Fraunces is licensed under the SIL Open Font License, self-hosted
 through Fontsource like the other faces (§4).
+
+Form screens put their fields on the page gutter, no wider than 40rem, with context (a section list,
+what happens next) in the standard right-hand rail; section heads inside forms use the Ledger head.
+
+**Motion (D-39, owner's acceptance 2026-12-02).** The Admin Command allows small functional motion
+only: a press answers in 100ms; menus and the alert panel appear in 150ms; dialogs open in 200ms;
+the phone menu and detail side panels slide in over 280ms. Ease-out, movement and fading only;
+closing is instant. Nothing moves on live data, counts, the map or lists. All of it is off under
+reduced motion: `apps/admin/index.html` sets `data-motion` to "calm", or "none" when the device asks
+for reduced motion. The tokens are in `apps/admin/src/index.css`. — Axel
 
 ---
 

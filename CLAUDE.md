@@ -127,8 +127,8 @@ Admin Command (a top bar replaces the side rail), square corners, no ruled lines
 foot edge. The attendee background is "Arrivals", chosen by the owner from a lab of ideas: a
 festival crowd drawn from small glyphs that walks across the whole screen (`packages/ui/src/theme/`).
 The owner rejected, in turn, a field of dots, thin drifting curves, and a soft gradient: they want a
-background that fills the whole screen with visible, gentle life. The admin has no animation and the
-Gate Scanner's look is unchanged.
+background that fills the whole screen with visible, gentle life. The admin has only small functional motion
+(D-39: presses, menus, dialogs, side panels; never live data) and the Gate Scanner's look is unchanged.
 
 On 2026-12-02 the owner chose a new look for the Admin Command from three mock-ups: "Ledger"
 (decision D-38, `docs/05-design-system.md` §2.2). It reads like a printed report: serif titles
