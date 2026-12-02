@@ -15,8 +15,14 @@ import { ROLE_LABEL, formatDuration } from "./copy";
 type Errors = { user_id?: string; checkpoint_id?: string; shift?: string };
 
 const HOUR = 3_600_000;
+const FIVE_MIN = 5 * 60_000;
 
 function defaultShift(event: EventRecord): { start: string | null; end: string | null } {
+  if (event.state === "live") {
+    // Live event: start right now (floored to 5 min) so the new shift is immediately active.
+    const start = Math.floor(clock.now() / FIVE_MIN) * FIVE_MIN;
+    return { start: new Date(start).toISOString(), end: new Date(start + 6 * HOUR).toISOString() };
+  }
   const now = Math.ceil(clock.now() / HOUR) * HOUR;
   // Doors open about an hour before the event starts; staff are on the gate by then.
   const opening = event.starts_at ? Date.parse(event.starts_at) - HOUR : now;
@@ -28,18 +34,23 @@ const DIRECTION = { in: "Entry", out: "Exit", both: "Entry and exit" } as const;
 
 export function AssignmentDialog({
   open,
+  editing = null,
   event,
   staff,
   gates,
   onClose,
   onCreated,
+  onInviteStaff,
 }: {
   open: boolean;
+  /** When set, edits this existing shift's gate and times instead of creating a new one. */
+  editing?: AssignmentRow | null;
   event: EventRecord;
   staff: StaffRow[];
   gates: Checkpoint[];
   onClose: () => void;
   onCreated: (row: AssignmentRow) => void;
+  onInviteStaff?: () => void;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [gateId, setGateId] = useState<string | null>(null);
@@ -54,14 +65,21 @@ export function AssignmentDialog({
 
   useEffect(() => {
     if (!open) return;
-    const shift = defaultShift(latest.current);
-    setUserId(null);
-    setGateId(null);
-    setStart(shift.start);
-    setEnd(shift.end);
+    if (editing) {
+      setUserId(editing.user_id);
+      setGateId(editing.checkpoint_id);
+      setStart(editing.shift_start);
+      setEnd(editing.shift_end);
+    } else {
+      const shift = defaultShift(latest.current);
+      setUserId(null);
+      setGateId(null);
+      setStart(shift.start);
+      setEnd(shift.end);
+    }
     setErrors({});
     setProblem(null);
-  }, [open]);
+  }, [open, editing]);
 
   useEffect(
     () => () => {
@@ -74,6 +92,7 @@ export function AssignmentDialog({
     const rank = (s: StaffRow) => (s.role === "security_staff" ? 0 : 1);
     return rank(a) - rank(b) || a.name.localeCompare(b.name);
   });
+  const hasSecurityStaff = staff.some((s) => s.role === "security_staff");
 
   const save = async () => {
     setProblem(null);
@@ -89,12 +108,18 @@ export function AssignmentDialog({
       throw new Error("VALIDATION");
     }
     try {
-      const row = await configure.createAssignment(event.id, {
-        user_id: userId as string,
-        checkpoint_id: gateId as string,
-        shift_start: start as string,
-        shift_end: end as string,
-      });
+      const row = editing
+        ? await configure.updateAssignment(event.id, editing.id, {
+            checkpoint_id: gateId as string,
+            shift_start: start as string,
+            shift_end: end as string,
+          })
+        : await configure.createAssignment(event.id, {
+            user_id: userId as string,
+            checkpoint_id: gateId as string,
+            shift_start: start as string,
+            shift_end: end as string,
+          });
       timer.current = window.setTimeout(() => onCreated(row), 450);
     } catch (error) {
       const fields = fieldErrors(error);
@@ -117,40 +142,58 @@ export function AssignmentDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Assign staff to a gate"
+      title={editing ? `Edit shift · ${editing.staff_name}` : "Assign staff to a gate"}
       description={`The shift sets which gate their scanner may pair with. Times in ${zoneLabel(event.timezone)}.`}
       footer={
         <>
           <Button variant="secondary" size="compact" onClick={onClose}>
             Cancel
           </Button>
-          <ActionButton action={save} doneLabel="Assigned" failedLabel={failure} variant="primary" size="compact">
-            Assign
+          <ActionButton action={save} doneLabel={editing ? "Saved" : "Assigned"} failedLabel={failure} variant="primary" size="compact">
+            {editing ? "Save changes" : "Assign"}
           </ActionButton>
         </>
       }
     >
-      <form noValidate onSubmit={(e) => e.preventDefault()} aria-label="Assign staff to a gate" className="flex flex-col gap-4 px-5 py-4">
-        <Field label="Staff member" error={errors.user_id}>
-          <Select
-            options={ordered.map((s) => ({
-              value: s.id,
-              label: s.name,
-              meta: ROLE_LABEL[s.role],
-              description: s.role === "security_staff" ? (s.mfa_enrolled ? undefined : "No second factor yet") : "Only security staff operate a gate scanner",
-              disabled: s.role !== "security_staff",
-            }))}
-            value={userId}
-            onChange={(value) => {
-              setUserId(value);
-              clear("user_id");
-              clear("shift");
-            }}
-            placeholder="Choose a person"
-            invalid={Boolean(errors.user_id)}
-            listMinWidth={300}
-          />
-        </Field>
+      <form noValidate onSubmit={(e) => e.preventDefault()} aria-label={editing ? "Edit shift" : "Assign staff to a gate"} className="flex flex-col gap-4 px-5 py-4">
+        {!editing && !hasSecurityStaff ? (
+          <Notice tone="warning">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span>No security staff accounts yet. Only security staff can operate a gate scanner.</span>
+              {onInviteStaff ? (
+                <button
+                  type="button"
+                  onClick={onInviteStaff}
+                  className="font-medium underline underline-offset-4"
+                >
+                  Invite security staff
+                </button>
+              ) : null}
+            </span>
+          </Notice>
+        ) : null}
+        {editing ? null : (
+          <Field label="Staff member" error={errors.user_id}>
+            <Select
+              options={ordered.map((s) => ({
+                value: s.id,
+                label: s.name,
+                meta: ROLE_LABEL[s.role],
+                description: s.role === "security_staff" ? (s.mfa_enrolled ? undefined : "No second factor yet") : "Only security staff operate a gate scanner",
+                disabled: s.role !== "security_staff",
+              }))}
+              value={userId}
+              onChange={(value) => {
+                setUserId(value);
+                clear("user_id");
+                clear("shift");
+              }}
+              placeholder="Choose a person"
+              invalid={Boolean(errors.user_id)}
+              listMinWidth={300}
+            />
+          </Field>
+        )}
         <Field label="Gate" error={errors.checkpoint_id} hint={gates.length === 0 ? "This venue has no gates yet. Add them in the venue editor." : undefined}>
           <Select
             options={gates.map((g) => ({

@@ -321,6 +321,13 @@ export interface StaffRow {
   mfa_enrolled: boolean;
 }
 
+/** POST /staff — invite a staff member (emails a 72h activation link; contracts `InviteStaff`). */
+export interface InviteStaffBody {
+  email: string;
+  role: Role;
+  display_name?: string;
+}
+
 export interface AssignmentRow extends StaffAssignment {
   staff_name: string;
   checkpoint_label: string;
@@ -331,6 +338,12 @@ export interface CreateAssignmentBody {
   checkpoint_id: string;
   shift_start: string;
   shift_end: string;
+}
+
+export interface UpdateAssignmentBody {
+  checkpoint_id?: string;
+  shift_start?: string;
+  shift_end?: string;
 }
 
 export interface SessionBody {
@@ -389,9 +402,12 @@ export interface ConfigureApi {
   deskStock(eventId: string): Promise<DeskStock>;
 
   staff(): Promise<StaffRow[]>;
+  inviteStaff(body: InviteStaffBody): Promise<StaffRow>;
   checkpoints(eventId: string): Promise<Checkpoint[]>;
   assignments(eventId: string): Promise<AssignmentRow[]>;
   createAssignment(eventId: string, body: CreateAssignmentBody): Promise<AssignmentRow>;
+  updateAssignment(eventId: string, assignmentId: string, body: UpdateAssignmentBody): Promise<AssignmentRow>;
+  deleteAssignment(assignmentId: string): Promise<void>;
   handover(assignmentId: string): Promise<HandoverSummary>;
 }
 
@@ -1745,6 +1761,29 @@ export function createConfigureMock(options: ConfigureOptions): ConfigureApi {
       return clone(staffList);
     },
 
+    async inviteStaff(body) {
+      await wait();
+      const fields: Record<string, string> = {};
+      const email = body.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = "Enter a valid email address.";
+      const displayName = body.display_name?.trim() || "";
+      if (displayName.length > 200) fields.display_name = "Keep the name under 200 characters.";
+      if (Object.keys(fields).length) throw new MockApiError("VALIDATION_FAILED", fields);
+      const existing = staffList.find((s) => s.email.toLowerCase() === email);
+      if (existing) {
+        throw new MockApiError("CONFLICT", { email: "A user with this address already exists." });
+      }
+      const created: StaffRow = {
+        id: idFor(`staff:${email}:${clock.now()}`),
+        name: displayName || email,
+        email,
+        role: body.role,
+        mfa_enrolled: false,
+      };
+      staffList.push(created);
+      return clone(created);
+    },
+
     async checkpoints(eventId) {
       await wait();
       const record = need(eventId);
@@ -1785,6 +1824,48 @@ export function createConfigureMock(options: ConfigureOptions): ConfigureApi {
       assignments.push(assignment);
       touch(record);
       return assignmentRow(assignment);
+    },
+
+    async updateAssignment(eventId, assignmentId, body) {
+      await wait();
+      const record = need(eventId);
+      const current = assignments.find((a) => a.id === assignmentId);
+      if (!current) throw new MockApiError("NOT_FOUND");
+      if (current.handed_over_at) throw new MockApiError("CONFLICT");
+      const checkpointId = body.checkpoint_id ?? current.checkpoint_id;
+      const shiftStart = body.shift_start ?? current.shift_start;
+      const shiftEnd = body.shift_end ?? current.shift_end;
+      const fields: Record<string, string> = {};
+      const gates = record.venue_id ? (venues.get(record.venue_id)?.detail.checkpoints ?? []) : [];
+      if (!gates.some((g) => g.id === checkpointId)) fields.checkpoint_id = "Choose a gate at this venue.";
+      const start = Date.parse(shiftStart);
+      const end = Date.parse(shiftEnd);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) fields.shift = "Set the start and end of the shift.";
+      else if (end <= start) fields.shift = "The shift must end after it starts.";
+      if (Object.keys(fields).length) throw new MockApiError("VALIDATION_FAILED", fields);
+      const clash = assignments.find(
+        (a) => a.id !== assignmentId && a.user_id === current.user_id && Date.parse(a.shift_start) < end && start < Date.parse(a.shift_end),
+      );
+      if (clash) {
+        const row = assignmentRow(clash);
+        throw new MockApiError("CONFLICT", { shift: `${row.staff_name} is already on ${row.checkpoint_label} for part of this time.` });
+      }
+      current.checkpoint_id = checkpointId;
+      current.shift_start = new Date(start).toISOString();
+      current.shift_end = new Date(end).toISOString();
+      touch(record);
+      return assignmentRow(current);
+    },
+
+    async deleteAssignment(assignmentId) {
+      await wait();
+      const index = assignments.findIndex((a) => a.id === assignmentId);
+      if (index === -1) throw new MockApiError("NOT_FOUND");
+      const current = assignments[index]!;
+      if (current.handed_over_at || clock.now() >= Date.parse(current.shift_start)) {
+        throw new MockApiError("CONFLICT");
+      }
+      assignments.splice(index, 1);
     },
 
     async handover(assignmentId) {

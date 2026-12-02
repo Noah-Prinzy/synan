@@ -1,4 +1,5 @@
 /** Slice 6: staff, assignments, handover, invite and activation, MFA enrolment, REST heartbeat. */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { HandoverSummary, StaffAssignment, TokenPair } from "@synan/contracts/rest";
 import { totp } from "../src/lib/crypto.js";
@@ -134,5 +135,48 @@ describe("operator profile", () => {
     expect(r.body.current_shift?.checkpoint_label).toBe("Press Room Door");
     const ops = await h.call<{ current_shift: unknown; mfa_fresh: boolean }>("GET", "/me/operator", { token: organiser });
     expect(ops.body.current_shift).toBeNull();
+  });
+
+  it("PATCH and DELETE /staff-assignments/:id edit non-handed-over shifts and cancel upcoming shifts", async () => {
+    const email = `editshift-${randomUUID().slice(0, 8)}@example.test`;
+    const invited = await h.call<{ id: string }>("POST", "/staff", { token: admin, body: { email, role: "security_staff", display_name: "Shift Editor" } });
+    expect(invited.status).toBe(201);
+
+    const start1 = new Date(h.clock.now() + 2 * 3600_000).toISOString();
+    const end1 = new Date(h.clock.now() + 6 * 3600_000).toISOString();
+    const created = await h.call<{ id: string; checkpoint_id: string }>("POST", "/staff-assignments", {
+      token: admin,
+      body: { user_id: invited.body.id, checkpoint_id: h.seed.checkpoints.press, event_id: h.seed.eventId, shift_start: start1, shift_end: end1 },
+    });
+    expect(created.status).toBe(201);
+
+    // Edit gate and shift window.
+    const start2 = new Date(h.clock.now() + 3600_000).toISOString();
+    const end2 = new Date(h.clock.now() + 5 * 3600_000).toISOString();
+    const edited = await h.call<{ id: string; checkpoint_id: string; shift_start: string; shift_end: string }>(
+      "PATCH",
+      `/staff-assignments/${created.body.id}`,
+      { token: admin, body: { checkpoint_id: h.seed.checkpoints.mainIn, shift_start: start2, shift_end: end2 } },
+    );
+    expect(edited.status).toBe(200);
+    expect(edited.body.checkpoint_id).toBe(h.seed.checkpoints.mainIn);
+    expect(edited.body.shift_start).toBe(start2);
+
+    // Cancel an upcoming shift succeeds.
+    const cancelled = await h.call<{ ok: boolean }>("DELETE", `/staff-assignments/${created.body.id}`, { token: admin });
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.ok).toBe(true);
+
+    // A shift that has already started cannot be deleted (must hand over instead).
+    const activeStart = new Date(h.clock.now() - 10 * 60_000).toISOString();
+    const activeEnd = new Date(h.clock.now() + 2 * 3600_000).toISOString();
+    const active = await h.call<{ id: string }>("POST", "/staff-assignments", {
+      token: admin,
+      body: { user_id: invited.body.id, checkpoint_id: h.seed.checkpoints.mainIn, event_id: h.seed.eventId, shift_start: activeStart, shift_end: activeEnd },
+    });
+    expect(active.status).toBe(201);
+    const refused = await h.call("DELETE", `/staff-assignments/${active.body.id}`, { token: admin });
+    expect(refused.status).toBe(409);
+    expect(errCode(refused.body)).toBe("CONFLICT");
   });
 });

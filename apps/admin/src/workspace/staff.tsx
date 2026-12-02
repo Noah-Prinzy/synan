@@ -8,7 +8,7 @@
  * States: loading, error with retry, no staff assigned, no gates at the venue, read-only.
  */
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
 import { Button, Dialog, cn } from "@synan/ui/components";
 import { SignalShape, formatNumber, type SignalState } from "@synan/ui/data";
 import type { HandoverSummary } from "@synan/contracts/rest";
@@ -36,6 +36,7 @@ import {
   zoneLabel,
 } from "../kit";
 import { clock, configure } from "../live/backend";
+import { InviteStaffDialog } from "../staff/invite-staff-dialog";
 import { AssignmentDialog } from "./parts/assignment-dialog";
 import { ReadOnlyNote, useWorkspaceEvent } from "./parts/context";
 import { ROLE_LABEL, formatDuration, plural } from "./parts/copy";
@@ -74,6 +75,10 @@ export default function WorkspaceStaff() {
     [event.id],
   );
   const [assigning, setAssigning] = useState(false);
+  const [editing, setEditing] = useState<AssignmentRow | null>(null);
+  const [cancelling, setCancelling] = useState<AssignmentRow | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<AssignmentRow | null>(null);
   const [summary, setSummary] = useState<{ row: AssignmentRow; result: HandoverSummary } | null>(null);
   const [said, setSaid] = useState("");
@@ -81,6 +86,7 @@ export default function WorkspaceStaff() {
   const tz = event.timezone;
   const now = clock.now();
   const [assignments, staff, gates] = data.status === "ready" ? data.data : [[], [], []];
+  const securityStaffCount = useMemo(() => staff.filter((s) => s.role === "security_staff").length, [staff]);
   const roleOf = useMemo(() => new Map(staff.map((s) => [s.id, s.role])), [staff]);
   const sorted = useMemo(() => [...assignments].sort((a, b) => a.shift_start.localeCompare(b.shift_start) || a.staff_name.localeCompare(b.staff_name)), [assignments]);
 
@@ -88,11 +94,22 @@ export default function WorkspaceStaff() {
   if (data.status === "error") return <ErrorState title="Could not load the staff" error={data.error} onRetry={() => data.reload()} />;
 
   const canAssign = !readOnly && gates.length > 0;
-  const assignButton = (
-    <Button variant={tabPrimary ? "primary" : "secondary"} size="compact" onClick={() => setAssigning(true)} disabled={!canAssign}>
-      <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-      Assign staff
-    </Button>
+  const staffActions = (
+    <span className="flex flex-wrap items-center gap-2">
+      <Button variant={securityStaffCount === 0 ? "primary" : "secondary"} size="compact" onClick={() => setInviting(true)}>
+        <UserPlus size={14} strokeWidth={1.5} aria-hidden="true" />
+        Invite staff
+      </Button>
+      <Button
+        variant={tabPrimary && securityStaffCount > 0 ? "primary" : "secondary"}
+        size="compact"
+        onClick={() => setAssigning(true)}
+        disabled={!canAssign}
+      >
+        <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+        Assign staff
+      </Button>
+    </span>
   );
 
   const onShift = sorted.filter((row) => shiftState(row, now) === "on").length;
@@ -101,6 +118,14 @@ export default function WorkspaceStaff() {
   return (
     <div className="pb-10">
       {readOnly ? <ReadOnlyNote event={event} what="its staff shifts" /> : null}
+      {inviteNotice ? (
+        <Notice className="mx-4 mt-4 sm:mx-6 2xl:mx-8">{inviteNotice}</Notice>
+      ) : null}
+      {!readOnly && securityStaffCount === 0 ? (
+        <Notice tone="warning" className="mx-4 mt-4 sm:mx-6 2xl:mx-8">
+          No security staff accounts yet. Invite a security staff member first so they can be assigned to a gate and sign in to the Gate Scanner.
+        </Notice>
+      ) : null}
       {!readOnly && gates.length === 0 ? (
         <Notice tone="warning" className="mx-4 mt-4 sm:mx-6 2xl:mx-8">
           This venue has no gates yet, so nobody can be assigned. Add gates in the venue editor first.
@@ -110,7 +135,7 @@ export default function WorkspaceStaff() {
         <section aria-labelledby="staff-shifts" className="min-w-0">
           <SectionHead id="staff-shifts" title="Shifts" meta={`times in ${zoneLabel(tz)}`} className={HEAD_BLEED} />
           {assignments.length > 0 ? (
-            <Toolbar actions={readOnly ? undefined : assignButton}>
+            <Toolbar actions={readOnly ? undefined : staffActions}>
               <span>
                 <span className="text-foreground">
                   {onShift === 0 ? "No one" : <span className={TYPE.value}>{formatNumber(onShift)}</span>}{" "}
@@ -128,7 +153,7 @@ export default function WorkspaceStaff() {
             </Toolbar>
           ) : null}
           {assignments.length === 0 ? (
-            <EmptyState title="No staff assigned" action={readOnly ? undefined : assignButton}>
+            <EmptyState title="No staff assigned" action={readOnly ? undefined : staffActions}>
               <p>
                 A gate scanner only works for someone assigned to that gate for the current shift: it pairs with the gate and
                 caches that gate's offline allowlist. Assign security staff to every gate before doors open.
@@ -172,16 +197,38 @@ export default function WorkspaceStaff() {
                       </Td>
                       {readOnly ? null : (
                         <Td fit className="text-right">
-                          {state === "on" || state === "ended" ? (
-                            <button
-                              type="button"
-                              className={cn(ROW_ACTION, "-mr-2.5")}
-                              onClick={() => setConfirming(row)}
-                              aria-label={`Hand over ${row.staff_name}'s shift at ${row.checkpoint_label}`}
-                            >
-                              Handover
-                            </button>
-                          ) : null}
+                          <span className="-mr-2.5 inline-flex items-center justify-end gap-1">
+                            {state !== "handed_over" ? (
+                              <button
+                                type="button"
+                                className={ROW_ACTION}
+                                onClick={() => setEditing(row)}
+                                aria-label={`Edit ${row.staff_name}'s shift at ${row.checkpoint_label}`}
+                              >
+                                Edit
+                              </button>
+                            ) : null}
+                            {state === "upcoming" ? (
+                              <button
+                                type="button"
+                                className={cn(ROW_ACTION, "text-destructive hover:text-destructive")}
+                                onClick={() => setCancelling(row)}
+                                aria-label={`Cancel ${row.staff_name}'s shift at ${row.checkpoint_label}`}
+                              >
+                                Cancel
+                              </button>
+                            ) : null}
+                            {state === "on" || state === "ended" ? (
+                              <button
+                                type="button"
+                                className={ROW_ACTION}
+                                onClick={() => setConfirming(row)}
+                                aria-label={`Hand over ${row.staff_name}'s shift at ${row.checkpoint_label}`}
+                              >
+                                Handover
+                              </button>
+                            ) : null}
+                          </span>
                         </Td>
                       )}
                     </tr>
@@ -205,16 +252,49 @@ export default function WorkspaceStaff() {
       </div>
 
       <AssignmentDialog
-        open={assigning}
+        open={assigning || editing !== null}
+        editing={editing}
         event={event}
         staff={staff}
         gates={gates}
-        onClose={() => setAssigning(false)}
-        onCreated={(row) => {
+        onClose={() => {
           setAssigning(false);
-          setSaid(`${row.staff_name} assigned to ${row.checkpoint_label}.`);
+          setEditing(null);
+        }}
+        onInviteStaff={() => {
+          setAssigning(false);
+          setEditing(null);
+          setInviting(true);
+        }}
+        onCreated={(row) => {
+          const wasEdit = editing !== null;
+          setAssigning(false);
+          setEditing(null);
+          setSaid(wasEdit ? `${row.staff_name}'s shift updated to ${row.checkpoint_label}.` : `${row.staff_name} assigned to ${row.checkpoint_label}.`);
           data.reload(true);
           reloadEvent(true);
+        }}
+      />
+      <CancelShiftConfirm
+        row={cancelling}
+        timeZone={tz}
+        onClose={() => setCancelling(null)}
+        onDone={(row) => {
+          setCancelling(null);
+          setSaid(`${row.staff_name}'s shift at ${row.checkpoint_label} was cancelled.`);
+          data.reload(true);
+          reloadEvent(true);
+        }}
+      />
+      <InviteStaffDialog
+        open={inviting}
+        defaultRole="security_staff"
+        onClose={() => setInviting(false)}
+        onInvited={(member) => {
+          setInviting(false);
+          setInviteNotice(`Invitation emailed to ${member.email} (${ROLE_LABEL[member.role]}). You can assign them to a gate right away.`);
+          setSaid(`Invitation emailed to ${member.email}.`);
+          data.reload(true);
         }}
       />
       <HandoverConfirm
@@ -429,6 +509,63 @@ function HandoverResult({
           </ul>
         </>
       ) : null}
+    </Dialog>
+  );
+}
+
+function CancelShiftConfirm({
+  row,
+  timeZone,
+  onClose,
+  onDone,
+}: {
+  row: AssignmentRow | null;
+  timeZone: string;
+  onClose: () => void;
+  onDone: (row: AssignmentRow) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const run = async () => {
+    if (!row) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await configure.deleteAssignment(row.id);
+      onDone(row);
+    } catch (error) {
+      const copy = errorCopy(error);
+      setProblem(`${copy.title}. ${copy.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={row !== null}
+      onClose={() => !busy && onClose()}
+      tone="danger"
+      width="sm"
+      title={row ? `Cancel ${row.staff_name}'s shift?` : "Cancel shift?"}
+      description={
+        row
+          ? `${row.checkpoint_label} · ${shiftWindow(row, timeZone)}. They will no longer be scheduled at this gate.`
+          : undefined
+      }
+      footer={
+        <>
+          <Button variant="secondary" size="compact" disabled={busy} onClick={onClose}>
+            Keep shift
+          </Button>
+          <Button variant="danger" size="compact" disabled={busy} onClick={() => void run()}>
+            {busy ? "Cancelling…" : "Cancel shift"}
+          </Button>
+        </>
+      }
+    >
+      {problem ? <Notice tone="danger" className="mx-5 my-4">{problem}</Notice> : null}
     </Dialog>
   );
 }

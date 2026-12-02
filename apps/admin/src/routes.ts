@@ -212,7 +212,8 @@ export const SCREENS = {
     code: "D11",
     title: "Staff & shifts",
     purpose: "Staff, roles, assigned checkpoint and shift. Overlapping assignments are rejected inline.",
-    data: "GET /staff",
+    data: "GET /staff · POST /staff",
+    built: true,
     need: "staff.manage",
   },
   gates: {

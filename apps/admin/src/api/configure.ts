@@ -510,6 +510,26 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
       return items.map(toStaffRow);
     },
 
+    /** POST /staff (admin only, audited). Emails a one-time 72-hour activation link; bare 409 maps to email. */
+    async inviteStaff(body) {
+      try {
+        const displayName = body.display_name?.trim();
+        const created = await client.call("inviteStaff", {
+          body: {
+            email: body.email.trim(),
+            role: body.role,
+            ...(displayName ? { display_name: displayName } : {}),
+          },
+        });
+        return toStaffRow(created);
+      } catch (error) {
+        if (error instanceof ApiFailure && error.kind === "http" && error.code === "CONFLICT" && error.issues.length === 0) {
+          throw error.recode("CONFLICT", [{ path: "email", message: error.detail || "A user with this address already exists." }]);
+        }
+        throw error;
+      }
+    },
+
     async checkpoints(eventId) {
       const { items } = await allPages((cursor) => client.call("listCheckpoints", { query: { event_id: eventId, limit: 500, cursor } }));
       return items;
@@ -534,6 +554,21 @@ export function createConfigureApi(client: ApiClient, cache: SharedCache): Confi
         if (error.code === "CONFLICT" && error.issues.length === 0 && error.detail) shift.push({ path: "shift", message: error.detail });
         throw shift.length ? error.recode(error.code, [...error.issues, ...shift]) : error;
       }
+    },
+
+    async updateAssignment(_eventId, assignmentId, body) {
+      try {
+        return toAssignmentRow(await client.call("updateAssignment", { params: { id: assignmentId }, body }));
+      } catch (error) {
+        if (!(error instanceof ApiFailure) || error.kind !== "http") throw error;
+        const shift: Issue[] = error.issues.filter((i) => /shift_(start|end)$/.test(i.path)).map((i) => ({ path: "shift", message: i.message }));
+        if (error.code === "CONFLICT" && error.issues.length === 0 && error.detail) shift.push({ path: "shift", message: error.detail });
+        throw shift.length ? error.recode(error.code, [...error.issues, ...shift]) : error;
+      }
+    },
+
+    async deleteAssignment(assignmentId) {
+      await client.call("deleteAssignment", { params: { id: assignmentId } });
     },
 
     handover: (assignmentId) => client.call("handover", { params: { id: assignmentId } }),

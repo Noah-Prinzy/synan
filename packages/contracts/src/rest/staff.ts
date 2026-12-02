@@ -68,6 +68,11 @@ export const CreateStaffAssignment = z.object({
   shift_end: IsoDateTime,
   event_id: Id.nullable().optional(),
 });
+export const UpdateStaffAssignment = z.object({
+  checkpoint_id: Id.optional(),
+  shift_start: IsoDateTime.optional(),
+  shift_end: IsoDateTime.optional(),
+});
 
 /**
  * Invite a staff member (01 §3): the user is created without a password and emailed a one-time
@@ -305,6 +310,8 @@ export const staffEndpoints = {
    */
   listAssignments: endpoint({ method: "GET", path: "/staff-assignments", access: SUPERVISE, query: PageQuery.extend({ checkpoint_id: Id.optional(), user_id: Id.optional(), event_id: Id.optional() }), response: pageOf(StaffAssignment) }),
   createAssignment: endpoint({ method: "POST", path: "/staff-assignments", access: ADMIN_ONLY, audited: true, body: CreateStaffAssignment, response: StaffAssignment, status: 201 }),
+  updateAssignment: endpoint({ method: "PATCH", path: "/staff-assignments/:id", access: ADMIN_ONLY, audited: true, params: IdParam, body: UpdateStaffAssignment, response: StaffAssignment }),
+  deleteAssignment: endpoint({ method: "DELETE", path: "/staff-assignments/:id", access: ADMIN_ONLY, audited: true, params: IdParam, response: Ok }),
   /* ---- additions (not in 02 §5; proposed) ---- */
   inviteStaff: endpoint({ method: "POST", path: "/staff", access: ADMIN_ONLY, audited: true, body: InviteStaff, response: StaffMember, status: 201 }),
   /** D-23: change a user's role (never one's own). */

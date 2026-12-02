@@ -1040,6 +1040,23 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
           throw e;
         }
       },
+      async update(id, patch) {
+        try {
+          const rows = await db
+            .update(staff_assignments)
+            .set({ checkpoint_id: patch.checkpoint_id, shift_start: patch.shift_start, shift_end: patch.shift_end })
+            .where(eq(staff_assignments.id, id))
+            .returning();
+          return rows[0] ? toAssignment(rows[0]) : null;
+        } catch (e) {
+          if (pgCode(e) === "23P01") return "overlap";
+          throw e;
+        }
+      },
+      async delete(id) {
+        const rows = await db.delete(staff_assignments).where(eq(staff_assignments.id, id)).returning({ id: staff_assignments.id });
+        return rows.length > 0;
+      },
       async markHandedOver(id, at) {
         await db.update(staff_assignments).set({ handed_over_at: at }).where(and(eq(staff_assignments.id, id), isNull(staff_assignments.handed_over_at)));
       },

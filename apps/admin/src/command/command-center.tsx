@@ -435,6 +435,13 @@ function NotLive() {
           )}
           The Command Center shows live counts, gates and alerts only while an event is live.
         </p>
+        {event.state === "published" && can("events.view") ? (
+          <p className="mt-6">
+            <Link to={`/events/${event.id}/overview`} className={buttonClass("primary", "compact")}>
+              Open event workspace →
+            </Link>
+          </p>
+        ) : null}
         {(event.state === "closed" || event.state === "archived") && can("reports.view") ? (
           <p className="mt-6">
             <Link to={`/events/${event.id}/summary`} className={buttonClass("secondary", "compact")}>

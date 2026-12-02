@@ -35,9 +35,10 @@ const Alerts = lazy(() => import("./ops/alerts"));
 const Gates = lazy(() => import("./ops/gates"));
 const GateDetail = lazy(() => import("./ops/gate-detail"));
 const AccessLog = lazy(() => import("./ops/access-log"));
+const StaffPage = lazy(() => import("./staff/staff-page"));
 
 /** Shell routes not built yet: honest placeholders (docs/06 §2.1). */
-const PLACEHOLDERS: ScreenId[] = ["staff", "reports", "eventReport", "settings"];
+const PLACEHOLDERS: ScreenId[] = ["reports", "eventReport", "settings"];
 const AttendeeLookup = lazy(() => import("./people/attendee-lookup"));
 
 /** Real API only: the second-factor prompt and authenticator set-up (absent from a mock build). */
@@ -136,6 +137,7 @@ export default function App() {
               <Route path={SCREENS.gates.path} element={<Screen id="gates"><Gates /></Screen>} />
               <Route path={SCREENS.gateDetail.path} element={<Screen id="gateDetail"><GateDetail /></Screen>} />
               <Route path={SCREENS.accessLog.path} element={<Screen id="accessLog"><AccessLog /></Screen>} />
+              <Route path={SCREENS.staff.path} element={<Screen id="staff"><StaffPage /></Screen>} />
 
               {PLACEHOLDERS.map((id) => (
                 <Route key={id} path={SCREENS[id].path} element={<Screen id={id}><Placeholder id={id} /></Screen>} />

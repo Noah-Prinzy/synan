@@ -233,6 +233,43 @@ export function staffRoutes(x: Express, app: AppContext) {
     return (await labelled([row]))[0]!;
   });
 
+  mount(x, app, endpoints.updateAssignment, async ({ params, body, ctx }) => {
+    const cur = await app.repos.staff.byId(params.id);
+    if (!cur) throw new ContractError("NOT_FOUND");
+    if (cur.handed_over_at) throw new ContractError("CONFLICT", "A handed-over shift cannot be edited.");
+    const user = await app.repos.users.byId(cur.user_id);
+    const checkpointId = body.checkpoint_id ?? cur.checkpoint_id;
+    const cp = await app.repos.venues.checkpoint(checkpointId);
+    if (!cp) throw invalid("body.checkpoint_id", "checkpoint not found");
+    if (cur.event_id) {
+      const e = await app.repos.events.byId(cur.event_id);
+      if (!e || e.venue_id !== cp.venue_id) throw invalid("body.checkpoint_id", "checkpoint is not at this event's venue");
+    }
+    if (user?.role === "desk_clerk" && !cp.perimeter_bool) {
+      throw invalid("body.checkpoint_id", "a desk is a perimeter checkpoint");
+    }
+    const start = body.shift_start ? new Date(body.shift_start) : cur.shift_start;
+    const end = body.shift_end ? new Date(body.shift_end) : cur.shift_end;
+    if (end.getTime() <= start.getTime()) throw invalid("body.shift_end", "shift_end must be after shift_start");
+    const updated = await app.repos.staff.update(cur.id, { checkpoint_id: cp.id, shift_start: start, shift_end: end });
+    if (updated === null) throw new ContractError("NOT_FOUND");
+    if (updated === "overlap") throw new ContractError("CONFLICT", "This person already has a shift overlapping that window.");
+    await audit(ctx!.sub, "staff_assignment.update", `staff_assignment:${cur.id}`, { user_id: cur.user_id, checkpoint_id: cp.id });
+    return (await labelled([updated]))[0]!;
+  });
+
+  mount(x, app, endpoints.deleteAssignment, async ({ params, ctx }) => {
+    const cur = await app.repos.staff.byId(params.id);
+    if (!cur) throw new ContractError("NOT_FOUND");
+    if (cur.handed_over_at) throw new ContractError("CONFLICT", "A handed-over shift cannot be cancelled.");
+    if (app.clock.now() >= cur.shift_start.getTime()) {
+      throw new ContractError("CONFLICT", "A shift that has already started cannot be cancelled — hand it over instead.");
+    }
+    await app.repos.staff.delete(cur.id);
+    await audit(ctx!.sub, "staff_assignment.delete", `staff_assignment:${cur.id}`, { user_id: cur.user_id, checkpoint_id: cur.checkpoint_id });
+    return { ok: true as const };
+  });
+
   mount(x, app, endpoints.myOperator, async ({ ctx }) => {
     const u = await app.repos.users.byId(ctx!.sub);
     if (!u) throw new ContractError("UNAUTHENTICATED");

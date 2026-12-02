@@ -13,8 +13,8 @@ import { configure } from "../../live/backend";
 import { useCommand } from "../../live/context";
 
 export function DangerZone({ event, onChanged }: { event: EventRecord; onChanged: (record: EventRecord) => void }) {
-  const { refreshEvents } = useCommand();
-  const [dialog, setDialog] = useState<"close" | "archive" | null>(null);
+  const { refreshEvents, selectEvent } = useCommand();
+  const [dialog, setDialog] = useState<"live" | "close" | "archive" | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function DangerZone({ event, onChanged }: { event: EventRecord; onChanged
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <p className="text-13 text-muted-foreground">
-          <span className="text-foreground">Finish setup first.</span> A draft is not open to anyone yet; closing and archiving
+          <span className="text-foreground">Finish setup first.</span> A draft is not open to anyone yet; going live, closing and archiving
           apply once it is published.
         </p>
         <Link to={`/events/new/${event.wizard_step}?draft=${event.id}`} className={buttonClass("secondary", "compact")}>
@@ -34,18 +34,19 @@ export function DangerZone({ event, onChanged }: { event: EventRecord; onChanged
     );
   }
 
-  const open = (which: "close" | "archive") => {
+  const open = (which: "live" | "close" | "archive") => {
     setTyped("");
     setProblem(null);
     setDialog(which);
   };
 
-  const run = async (state: "closed" | "archived") => {
+  const run = async (state: "live" | "closed" | "archived") => {
     setBusy(true);
     setProblem(null);
     try {
       const record = await configure.transitionEvent(event.id, state);
       await refreshEvents().catch(() => undefined);
+      if (state === "live") selectEvent(record.id);
       onChanged(record);
       setDialog(null);
       if (state === "closed") setJustClosed(true);
@@ -86,7 +87,21 @@ export function DangerZone({ event, onChanged }: { event: EventRecord; onChanged
         </div>
       ) : null}
 
-      {event.state === "published" || event.state === "live" ? (
+      {event.state === "published" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <h3 className="text-13 font-medium">Open doors (Go live)</h3>
+            <p className="max-w-120 text-12 text-muted-foreground">
+              Starts live gate scanning, room occupancy tracking, and the Command Center for this event. Events must go live before they can be closed.
+            </p>
+          </div>
+          <Button variant="primary" size="compact" onClick={() => open("live")}>
+            Go live
+          </Button>
+        </div>
+      ) : null}
+
+      {event.state === "live" ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
             <h3 className="text-13 font-medium">Close event</h3>
@@ -118,6 +133,26 @@ export function DangerZone({ event, onChanged }: { event: EventRecord; onChanged
           This event is archived. Nothing more can be done to it; its summary and reports stay available.
         </p>
       ) : null}
+
+      <Dialog
+        open={dialog === "live"}
+        onClose={() => !busy && setDialog(null)}
+        width="sm"
+        title={`Open doors for ${event.title}?`}
+        description="Gates begin admitting attendees immediately, and live counts, room occupancy and alerts start in the Command Center."
+        footer={
+          <>
+            <Button variant="secondary" size="compact" disabled={busy} onClick={() => setDialog(null)}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="compact" disabled={busy} onClick={() => void run("live")}>
+              {busy ? "Opening…" : "Go live"}
+            </Button>
+          </>
+        }
+      >
+        {problem ? <Notice tone="danger" className="mx-5 my-4">{problem}</Notice> : null}
+      </Dialog>
 
       <Dialog
         open={dialog === "close"}
