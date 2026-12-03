@@ -19,7 +19,7 @@ function serverCode(secretB64url: string, atMs: number): string {
   return ((h.readUInt32BE(offset) & 0x7fffffff) % 10_000).toString().padStart(4, "0");
 }
 
-const SECRET = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"; // bytes 0..31
+const SECRET = Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString("base64url"); // bytes 0..31
 const AT = 59_866_667 * 30_000 + 12_000; // 12 s into a step
 
 let nowMs = AT;

@@ -51,6 +51,7 @@ describe("PassTicket rotating code upgrade and retry", () => {
   afterEach(() => {
     vi.doUnmock("../src/data/pass");
     vi.doUnmock("../src/data/live");
+    vi.doUnmock("../src/screens/desk-code");
   });
 
   async function mountTicket(opts: { pass?: Pass; online?: boolean } = {}) {
@@ -67,6 +68,10 @@ describe("PassTicket rotating code upgrade and retry", () => {
     vi.doMock("../src/data/live", () => ({
       useNow: () => nowMs,
       useDataVersion: () => 0,
+    }));
+    vi.doMock("../src/screens/desk-code", () => ({
+      DeskCodeBlock: () => null,
+      DeskCodeSheet: () => null,
     }));
 
     const { PassTicket } = await import("../src/screens/pass");

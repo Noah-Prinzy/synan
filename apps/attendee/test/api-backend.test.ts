@@ -260,7 +260,7 @@ describe("rotating codes", () => {
 
   it("keep the desk secret (D-42) for the pass, offline and after every code has run out; never for another person", async () => {
     signIn();
-    const secret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    const secret = Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString("base64url");
     server((r) => (r.path === "/me/credential/codes" ? json({ ...codeBatch(NOW, 15, 60, NOW), desk_secret: secret }) : holder(r)));
     const backend = createApiBackend("http://api.test");
     expect(backend.deskSecret()).toBeNull();

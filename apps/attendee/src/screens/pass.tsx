@@ -25,13 +25,16 @@ import { useNow } from "../data/live";
 import { codeState, shouldUpgradeForEventDay, type CodeState } from "../offline/codes";
 import { ActionButton, DrawnCheck, buttonClass } from "@synan/ui/components";
 import { PhotoIdLine } from "../components/photo-id";
-import { DeskCodeBlock, DeskCodeSheet, useDeskRequest } from "./desk-code";
+import { useDeskRequest } from "./desk-request";
 import { useDevicePreference, useWakeLock } from "@synan/ui/mobile";
 
 /** Real API only, and rare: someone signed in with no pass issued. */
 const NoPass = lazy(() => import("./no-pass"));
 /** The save prompt and its picture-maker load after the code: they never hold up the pass (docs/02 §9 budget). */
 const SavePassPrompt = lazy(() => import("../offline/save-pass").then((module) => ({ default: module.SavePassPrompt })));
+/** The desk code block and sheet (and their SHA-256 implementation) load after the QR code (precached offline by sw.js). */
+const DeskCodeBlock = lazy(() => import("./desk-code").then((module) => ({ default: module.DeskCodeBlock })));
+const DeskCodeSheet = lazy(() => import("./desk-code").then((module) => ({ default: module.DeskCodeSheet })));
 
 /**
  * The state as a word and a sign, never colour alone (approved layout, 2026-12-02). The
@@ -356,8 +359,12 @@ export function PassTicket({
 
       <div className={codeColumn}>
         {usable ? <QrBlock key={pass.eventId} pass={pass} online={online} /> : <Stopped pass={pass} liveChange={liveChange} />}
-        {/* D-42: always on a usable pass, offline included (derived on the phone). */}
-        {usable ? <DeskCodeBlock highlighted={deskRequested} /> : null}
+        {/* D-42: always on a usable pass, offline included (derived on the phone, precached by sw.js). */}
+        {usable ? (
+          <Suspense fallback={null}>
+            <DeskCodeBlock highlighted={deskRequested} />
+          </Suspense>
+        ) : null}
       </div>
 
       <div className="min-w-0">
@@ -537,7 +544,11 @@ export default function Pass() {
           />
         </div>
       </div>
-      {desk.request && usable ? <DeskCodeSheet onClose={desk.dismiss} /> : null}
+      {desk.request && usable ? (
+        <Suspense fallback={null}>
+          <DeskCodeSheet onClose={desk.dismiss} />
+        </Suspense>
+      ) : null}
     </PageShell>
   );
 }
