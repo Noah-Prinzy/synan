@@ -30,8 +30,34 @@ export function codeState(batch: PortalCodeBatch | null, nowMs: number): CodeSta
   return { kind: "live", code, goodUntilMs: goodUntil(batch) };
 }
 
+/** The event-day batch window opens this long before the event starts (mirrors API D-41). */
+export const EVENT_DAY_LEAD_MS = 3 * 3600 * 1000;
+
 /** Whole minutes of offline use left (rounded down), for "works offline for N more minutes". */
 export function minutesLeft(state: CodeState, nowMs: number): number {
   if (state.kind !== "live") return 0;
   return Math.max(0, Math.floor((state.goodUntilMs - nowMs) / 60_000));
+}
+
+/**
+ * True when a kept batch was fetched before the event-day window opened (`startsAt - 3h`) and
+ * `nowMs` is now inside that window (and before `endsAt`, when known). Fetching once upgrades the
+ * phone from the 15-minute batch to the up-to-4-hour event-day batch (D-41) without looping.
+ */
+export function shouldUpgradeForEventDay(
+  batch: PortalCodeBatch | null,
+  nowMs: number,
+  event: { startsAt?: string | null; endsAt?: string | null },
+): boolean {
+  if (!batch || !event.startsAt) return false;
+  const startsMs = Date.parse(event.startsAt);
+  const fetchedAtMs = Date.parse(batch.server_time);
+  if (Number.isNaN(startsMs) || Number.isNaN(fetchedAtMs)) return false;
+  const opensMs = startsMs - EVENT_DAY_LEAD_MS;
+  if (fetchedAtMs >= opensMs || nowMs < opensMs) return false;
+  if (event.endsAt) {
+    const endsMs = Date.parse(event.endsAt);
+    if (!Number.isNaN(endsMs) && nowMs >= endsMs) return false;
+  }
+  return true;
 }

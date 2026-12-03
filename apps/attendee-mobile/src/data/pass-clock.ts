@@ -87,6 +87,34 @@ export function selectActiveCode(batch: PortalCodeBatch | null, nowMs: number, s
   };
 }
 
+/** The event-day batch window opens this long before the event starts (mirrors API D-41). */
+export const EVENT_DAY_LEAD_MS = 3 * 3600 * 1000;
+
+/**
+ * True when a cached batch was issued before the event-day window opened (`starts_at - 3h`) and
+ * server time is now inside that window (and before `ends_at`, when known), so the phone should
+ * upgrade from a 15-minute batch to the up-to-4-hour event-day batch (D-41).
+ */
+export function shouldUpgradeForEventDay(
+  batch: PortalCodeBatch | null,
+  nowMs: number,
+  serverOffsetMs: number,
+  event: { starts_at?: string | null; ends_at?: string | null } | null | undefined,
+): boolean {
+  if (!batch || !event?.starts_at) return false;
+  const startsMs = Date.parse(event.starts_at);
+  const fetchedAtMs = Date.parse(batch.server_time);
+  if (Number.isNaN(startsMs) || Number.isNaN(fetchedAtMs)) return false;
+  const opensMs = startsMs - EVENT_DAY_LEAD_MS;
+  const serverNow = nowMs + serverOffsetMs;
+  if (fetchedAtMs >= opensMs || serverNow < opensMs) return false;
+  if (event.ends_at) {
+    const endsMs = Date.parse(event.ends_at);
+    if (!Number.isNaN(endsMs) && serverNow >= endsMs) return false;
+  }
+  return true;
+}
+
 /**
  * "Checked in at 19:42" once the first entry scan has let the attendee in (`checked_in_at`), in
  * the event's time zone; the day is added when it was not today there (a multi-day event). Null

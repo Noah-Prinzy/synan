@@ -5,7 +5,14 @@ import type { MyCredential, PortalCodeBatch } from "@synan/contracts/rest";
 import { AttendeeApiClient } from "../src/data/api-client";
 import { extractSignInToken, normalizeApiOrigin } from "../src/data/deep-link";
 import { extractTagUid, normalizeNfcUid } from "../src/data/nfc";
-import { bandHintFromCredential, checkedInLabel, hasLostBand, passDisplayState, selectActiveCode } from "../src/data/pass-clock";
+import {
+  bandHintFromCredential,
+  checkedInLabel,
+  hasLostBand,
+  passDisplayState,
+  selectActiveCode,
+  shouldUpgradeForEventDay,
+} from "../src/data/pass-clock";
 import { buildQrSvgPath } from "../src/data/qr-matrix";
 import { SecureSessionStore, SqliteAttendeeCache, type SecretStoreDriver, type SqlDriver } from "../src/data/storage";
 import { DARK_PALETTE, LIGHT_PALETTE, resolvePalette } from "../src/theme/tokens";
@@ -92,6 +99,18 @@ describe("Offline rotating QR pass clock and SVG matrix builder", () => {
     const expired = selectActiveCode(batch, baseMs + 13 * 30_000, 0);
     expect(expired.code).toBeNull();
     expect(expired.shouldPrefetch).toBe(true);
+  });
+
+  it("flags pre-event batches for a one-time upgrade once server time enters the 3-hour event-day window", () => {
+    const event = { starts_at: "2026-12-01T10:00:00.000Z", ends_at: "2026-12-01T18:00:00.000Z" };
+    const preEvent: PortalCodeBatch = { ...batch, server_time: "2026-12-01T06:55:00.000Z" };
+    const inWindow: PortalCodeBatch = { ...batch, server_time: "2026-12-01T07:01:00.000Z" };
+
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T06:59:00.000Z"), 0, event)).toBe(false);
+    // Device clock 2 minutes slow (+120s server offset) already puts server time past 07:00.
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T06:59:00.000Z"), 120_000, event)).toBe(true);
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T18:00:00.000Z"), 0, event)).toBe(false);
+    expect(shouldUpgradeForEventDay(inWindow, Date.parse("2026-12-01T07:05:00.000Z"), 0, event)).toBe(false);
   });
 
   it("encodes a 125-char Synan portal QR into a valid SVG path matrix", () => {

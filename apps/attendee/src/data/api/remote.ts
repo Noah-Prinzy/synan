@@ -207,10 +207,11 @@ export function createRemote(state: CoreState) {
             slug: ref.slug,
             title: ref.title,
             startsAt: ref.starts_at ?? known?.startsAt ?? null,
+            endsAt: ref.ends_at ?? known?.endsAt ?? null,
             timezone: ref.timezone,
             venue: ref.venue_name ?? "",
           }
-        : (known ?? { slug: "", title: "Your pass", startsAt: null, timezone: "UTC", venue: "" }),
+        : (known ?? { slug: "", title: "Your pass", startsAt: null, endsAt: null, timezone: "UTC", venue: "" }),
       state: displayState(credential.state, hasBand(credential)),
       band: hint ? { uid: hint, hint } : null,
       bandLost: !hint && credential.carriers.some((carrier) => carrier.kind === "nfc" && carrier.state === "lost"),

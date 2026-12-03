@@ -8,7 +8,7 @@
  * - iPhone and iPad detection for the "Add to home screen" steps (offline/install.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { codeState, goodUntil, minutesLeft } from "../src/offline/codes";
+import { codeState, goodUntil, minutesLeft, shouldUpgradeForEventDay } from "../src/offline/codes";
 import { SAVED_KEY, isSaved, markImageSaved, markInstalled, readSaved } from "../src/offline/saved";
 import { imageFileName, passImageLines } from "../src/offline/pass-image";
 import { isAppleTouch } from "../src/offline/install";
@@ -40,6 +40,24 @@ describe("the code the pass shows with no connection", () => {
   it("has nothing before the first batch reaches the device", () => {
     expect(codeState(null, start)).toEqual({ kind: "none" });
     expect(codeState({ ...batch, codes: [] }, start)).toEqual({ kind: "none" });
+  });
+
+  it("upgrades a pre-event batch once the event-day window opens (3 hours before start), and stops afterwards", () => {
+    const event = { startsAt: "2026-12-01T10:00:00.000Z", endsAt: "2026-12-01T18:00:00.000Z" };
+    // Fetched at 06:55 (before the 07:00 window opens).
+    const preEvent = codeBatch(Date.parse("2026-12-01T06:55:00.000Z"), 15);
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T06:59:59.000Z"), event)).toBe(false);
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T07:00:00.000Z"), event)).toBe(true);
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T18:00:00.000Z"), event)).toBe(false);
+
+    // Once fetched inside the window, no second upgrade fires (even if the batch is short).
+    const inWindow = codeBatch(Date.parse("2026-12-01T07:01:00.000Z"), 15);
+    expect(shouldUpgradeForEventDay(inWindow, Date.parse("2026-12-01T07:05:00.000Z"), event)).toBe(false);
+
+    // Works when endsAt is absent (older cached pass) and stays false when startsAt is missing.
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T07:02:00.000Z"), { startsAt: event.startsAt })).toBe(true);
+    expect(shouldUpgradeForEventDay(preEvent, Date.parse("2026-12-01T07:02:00.000Z"), { startsAt: null })).toBe(false);
+    expect(shouldUpgradeForEventDay(null, Date.parse("2026-12-01T07:02:00.000Z"), event)).toBe(false);
   });
 });
 

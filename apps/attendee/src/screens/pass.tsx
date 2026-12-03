@@ -22,7 +22,7 @@ import {
 } from "../data/pass";
 import { formatDay, formatTime } from "../data/format";
 import { useNow } from "../data/live";
-import { codeState, type CodeState } from "../offline/codes";
+import { codeState, shouldUpgradeForEventDay, type CodeState } from "../offline/codes";
 import { ActionButton, DrawnCheck, buttonClass } from "@synan/ui/components";
 import { useDevicePreference, useWakeLock } from "@synan/ui/mobile";
 
@@ -54,19 +54,40 @@ const descriptionFor: Record<CredentialState, string> = {
 
 /**
  * The rotating signed codes (D-05, D-12). A batch covers the next 15 minutes (up to 4 hours during
- * the event, D-41) and is kept on the
- * device, so the QR keeps rotating offline until it runs out; it is refreshed while online when
- * fewer than five remain. Against the real API the first batch may still be on its way.
+ * the event, D-41) and is kept on the device, so the QR keeps rotating offline until it runs out;
+ * it is refreshed while online when fewer than five remain, or once when entering the event-day
+ * window with a pre-event batch. Against the real API the first batch may still be on its way.
  */
-function useRotatingCode(online: boolean): { state: CodeState; now: number; ttlMs: number; waiting: boolean } {
+function useRotatingCode(
+  online: boolean,
+  event: { startsAt: string | null; endsAt?: string | null },
+): { state: CodeState; now: number; ttlMs: number; waiting: boolean; retry: () => void } {
   const now = useNow();
   const [batch, setBatch] = useState<PortalCodeBatch | null>(() => initialCodes());
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const upgradeTriedFor = useRef<string | null>(null);
   const remaining = batch ? batch.codes.filter((code) => Date.parse(code.expires_at) > now).length : 0;
+  const upgrade = shouldUpgradeForEventDay(batch, now, event);
+
+  const retry = useCallback(() => {
+    upgradeTriedFor.current = null;
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
-    if (!online || remaining >= 5) return;
+    if (!online) {
+      upgradeTriedFor.current = null;
+      setFailed(false);
+      return;
+    }
+    const needLow = remaining < 5;
+    const needUpgrade = upgrade && batch !== null && upgradeTriedFor.current !== batch.server_time;
+    if (!needLow && !needUpgrade) return;
+    if (needUpgrade && batch) upgradeTriedFor.current = batch.server_time;
     let live = true;
+    setFailed(false);
     Promise.resolve(getCodes()).then(
       (next) => {
         if (!live) return;
@@ -80,13 +101,15 @@ function useRotatingCode(online: boolean): { state: CodeState; now: number; ttlM
     return () => {
       live = false;
     };
-  }, [online, remaining]);
+  }, [online, remaining, upgrade, attempt]);
 
+  const state = codeState(batch, now);
   return {
-    state: codeState(batch, now),
+    state,
     now,
     ttlMs: (batch?.rotate_every_s ?? 60) * 1000,
-    waiting: batch === null && online && !failed,
+    waiting: state.kind !== "live" && online && !failed,
+    retry,
   };
 }
 
@@ -128,7 +151,8 @@ function NextCodeRule({ leftMs, ttlMs, codeKey }: { leftMs: number; ttlMs: numbe
  * only when it was not today there, for an event that runs over several days.
  */
 function CheckedIn({ at, timezone }: { at: string; timezone: string }) {
-  const sameDay = formatDay(at, timezone) === formatDay(new Date().toISOString(), timezone);
+  const now = useNow();
+  const sameDay = formatDay(at, timezone) === formatDay(new Date(now).toISOString(), timezone);
   return (
     <p className="mt-3 flex items-center gap-2 text-15 text-muted-foreground">
       <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
@@ -165,7 +189,7 @@ function OfflineLine({ online, until, timezone }: { online: boolean; until: numb
 }
 
 function QrBlock({ pass, online }: { pass: Pass; online: boolean }) {
-  const { state, now, ttlMs, waiting } = useRotatingCode(online);
+  const { state, now, ttlMs, waiting, retry } = useRotatingCode(online, pass.event);
 
   if (waiting) {
     // The first codes are on their way: the empty card holds the QR's place.
@@ -181,12 +205,20 @@ function QrBlock({ pass, online }: { pass: Pass; online: boolean }) {
       <div role="status" className={`${PANEL} flex w-full flex-col gap-3 px-6 py-10`}>
         <p className="flex items-center gap-2 text-17 font-medium text-warning">
           <Icon name="warn" size={20} />
-          Your pass needs a connection
+          {online ? "Couldn't load a fresh code" : "Your pass needs a connection"}
         </p>
         <p className="text-15 leading-relaxed text-muted-foreground">
-          This phone has been offline too long to show a fresh code. Connect for a moment and the code comes back.
-          Until then, show the emailed copy at the entrance (it works once), or go to the desk with photo ID.
+          {online
+            ? "We couldn't reach the server for a fresh code. Try again, or show the emailed copy at the entrance (it works once) or go to the desk with photo ID."
+            : "This phone has been offline too long to show a fresh code. Connect for a moment and the code comes back. Until then, show the emailed copy at the entrance (it works once), or go to the desk with photo ID."}
         </p>
+        {online ? (
+          <div className="pt-1">
+            <button type="button" onClick={retry} className={buttonClass("secondary", "md")}>
+              Try again
+            </button>
+          </div>
+        ) : null}
       </div>
     );
   }

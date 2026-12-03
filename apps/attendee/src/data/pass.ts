@@ -32,8 +32,8 @@ export type Pass = {
   holder: string;
   tier: AttendeeTier;
   eventId: string;
-  /** `venue` is empty when the event has none on record; `startsAt` is null only for an event with no dates yet. */
-  event: { slug: string; title: string; startsAt: string | null; timezone: string; venue: string };
+  /** `venue` is empty when the event has none on record; `startsAt` / `endsAt` are null only for an event with no dates yet. */
+  event: { slug: string; title: string; startsAt: string | null; endsAt?: string | null; timezone: string; venue: string };
   state: CredentialState;
   band: { uid: string; hint: string } | null;
   /** No live band, and the last one was reported lost (by the attendee or the desk). */

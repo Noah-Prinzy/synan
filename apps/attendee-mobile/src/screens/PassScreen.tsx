@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import * as Brightness from "expo-brightness";
 import * as Haptics from "expo-haptics";
@@ -7,7 +7,14 @@ import type { MyCredential, MyRegistrationItem } from "@synan/contracts/rest";
 import { ActionButton, EmptyBlock, LoadingBlock, NoticeBanner, StatusPill, TonalPanel } from "../components/Primitives";
 import { QrPassCode } from "../components/QrPassCode";
 import { AttendeeApiError, type AttendeeApiClient } from "../data/api-client";
-import { bandHintFromCredential, checkedInLabel, hasLostBand, passDisplayState, selectActiveCode } from "../data/pass-clock";
+import {
+  bandHintFromCredential,
+  checkedInLabel,
+  hasLostBand,
+  passDisplayState,
+  selectActiveCode,
+  shouldUpgradeForEventDay,
+} from "../data/pass-clock";
 import type { CachedCodeBatch, SqliteAttendeeCache, StoredAttendeeSession } from "../data/storage";
 import { MONO_FONT, passStateStyle, TIER_LABEL, type AttendeePalette } from "../theme/tokens";
 
@@ -51,6 +58,7 @@ export function PassScreen({
   const [busyAction, setBusyAction] = useState<"resend" | "lost" | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [brightnessBoosted, setBrightnessBoosted] = useState(false);
+  const upgradeTriedForRef = useRef<string | null>(null);
 
   // Sync updated credential immediately after pairing a wristband.
   useEffect(() => {
@@ -129,8 +137,18 @@ export function PassScreen({
 
         if (freshPass.state === "active" || freshPass.state === "issued") {
           const existingBatch = await cache.getCodeBatch(freshPass.event_id);
-          const snap = selectActiveCode(existingBatch?.batch ?? null, Date.now(), existingBatch?.serverOffsetMs ?? 0);
-          if (!existingBatch || snap.shouldPrefetch || opts?.pullRefresh) {
+          const fetchNow = Date.now();
+          const snap = selectActiveCode(existingBatch?.batch ?? null, fetchNow, existingBatch?.serverOffsetMs ?? 0);
+          const needsUpgrade = shouldUpgradeForEventDay(
+            existingBatch?.batch ?? null,
+            fetchNow,
+            existingBatch?.serverOffsetMs ?? 0,
+            freshPass.event,
+          );
+          if (!existingBatch || snap.shouldPrefetch || needsUpgrade || opts?.pullRefresh) {
+            if (needsUpgrade && existingBatch) {
+              upgradeTriedForRef.current = `${freshPass.event_id}:${existingBatch.batch.server_time}`;
+            }
             try {
               const batch = await api.getCodeBatch(freshPass.event_id);
               const entry: CachedCodeBatch = {
@@ -165,10 +183,25 @@ export function PassScreen({
   }, [session?.sub, selectedEventId, online]);
 
   const activeSnap = selectActiveCode(codeEntry?.batch ?? null, nowMs, codeEntry?.serverOffsetMs ?? 0);
+  const needsEventDayUpgrade = shouldUpgradeForEventDay(
+    codeEntry?.batch ?? null,
+    nowMs,
+    codeEntry?.serverOffsetMs ?? 0,
+    credential?.event,
+  );
 
-  // Background prefetch when less than 5 minutes of pre-signed rotating codes remain.
+  // Background prefetch when less than 5 minutes of pre-signed rotating codes remain, or once
+  // when entering the event-day window (starts_at - 3h) with a pre-event batch.
   useEffect(() => {
-    if (!online || !credential || (credential.state !== "active" && credential.state !== "issued") || !activeSnap.shouldPrefetch) return;
+    if (!online) {
+      upgradeTriedForRef.current = null;
+      return;
+    }
+    if (loading || !credential || (credential.state !== "active" && credential.state !== "issued")) return;
+    const upgradeKey = codeEntry ? `${credential.event_id}:${codeEntry.batch.server_time}` : null;
+    const shouldUpgrade = needsEventDayUpgrade && upgradeKey !== null && upgradeTriedForRef.current !== upgradeKey;
+    if (!activeSnap.shouldPrefetch && !shouldUpgrade) return;
+    if (shouldUpgrade) upgradeTriedForRef.current = upgradeKey;
     let cancelled = false;
     void api
       .getCodeBatch(credential.event_id)
@@ -187,7 +220,7 @@ export function PassScreen({
     return () => {
       cancelled = true;
     };
-  }, [activeSnap.shouldPrefetch, api, cache, credential, online]);
+  }, [activeSnap.shouldPrefetch, api, cache, codeEntry, credential, loading, needsEventDayUpgrade, online]);
 
   // Automatic screen brightness boost while showing an active QR code, restored on unmount.
   const isUsableCredential = credential?.state === "active" || credential?.state === "issued";

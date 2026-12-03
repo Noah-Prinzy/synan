@@ -160,6 +160,7 @@ function getPass(preview: string | null): Pass {
       slug: event.slug,
       title: event.title,
       startsAt: event.starts_at,
+      endsAt: event.ends_at,
       timezone: event.timezone,
       venue: event.venue.name,
     },
