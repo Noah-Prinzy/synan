@@ -188,8 +188,9 @@ shift is current when the server's clock is inside it.
   are still usable. A band written at the desk but not yet confirmed is left out, because it opens
   no door online either. The scanner checks the signature, the event, and the checkpoint before
   trusting a list, and reports the list's issue time with every heartbeat. A list more than 15
-  minutes old is flagged as stale in gate health (O-05). With no trusted list, an offline scanner
-  refuses what it cannot check.
+  minutes old is flagged as stale in gate health (D-43). An offline scanner keeps deciding from an
+  out-of-date list, with a warning, until 2 hours past the end of the shift it was issued for, then
+  stops trusting it (D-43). With no trusted list, an offline scanner refuses what it cannot check.
 - **Refresh.** If a token refresh gets no answer, the scanner retries the same token once, inside the
   server's 10-second grace (§3), rather than losing the sign-in on a weak connection.
 - **Only Security Staff sign in.** The Gate Scanner refuses any other role at sign-in.
@@ -288,6 +289,9 @@ anonymous ID from the start.
 | Sign-in links, WebSocket tickets, desk codes, staff invites | Until used or expired; cleared every 10 minutes |
 | Undo records (`scan_voids`) | With the event's scans |
 | Notifications to attendees | Removed with the attendee's erasure |
+| Daily attendance register (D-52), where an event turns it on | Who attended each day, with times, never movements. Kept past the purge, an exception to D-03; how long is part of the legal review |
+| An organiser's data after it leaves (D-44) | 30 days to export, then its key is destroyed |
+| A person's data after they delete their account (D-44) | Sign-in stops at once; erased within 24 hours, except records of paid orders, once paid entry exists, kept only as long as the law requires |
 
 **The purge.** When an event closes, a scheduled worker waits for the grace period (O-06) and then
 drops the event's scan partition and its ephemeral ID mapping. Scan data is stored in per-event
@@ -369,5 +373,5 @@ part of a token.
 | Scanner clock off by more than two minutes | Clock offset sent with each sync | Gate-health fault. Scans are still accepted and ordered by corrected time. |
 | Rogue scanner connection | An unknown, revoked, rotated, or forged device or access token; a device moved to another checkpoint since its token was issued; an invalid stream ticket; a retired scanner; no current assignment for the checkpoint; scans sent outside the shift or after the sync deadline; or another person's queued scans sent from a phone they were not made on. Mutual TLS rejection in hardening. | Connection or scans refused. One high-severity `rogue_scanner` alert per source and reason per 10 minutes, at most 20 such alerts in all per 10 minutes, audited. The alert text carries no token or address. An expired token is not an alert: it is the normal cue to refresh. |
 | Wristband reported lost by its holder | The attendee's own report from their account screen | The band is set to `lost` at once: gates refuse it online straight away, and it drops out of the next offline allowlist. A low-severity `band_reported_lost` alert tells the event's operators, and the desk sees the lost band on the registration and binds a new one. Nothing is replaced automatically. Audited; the attendee is notified. |
-| Stale offline allowlist | The allowlist a scanner reports with its heartbeat is more than 15 minutes old while the event is live (O-05) | Gate health shows the gate's allowlist as stale, and one medium-severity `stale_allowlist` alert is raised per gate, naming only the gate and the age; no second one while it is open. A scanner offline with a stale list warns its operator to call a supervisor. When it syncs, any pass it admitted that the server would have refused is counted (the person is inside) and raises a high-severity alert. A scanner with no trusted list refuses what it cannot check. |
+| Stale offline allowlist | The allowlist a scanner reports with its heartbeat is more than 15 minutes old while the event is live (D-43) | Gate health shows the gate's allowlist as stale, and one medium-severity `stale_allowlist` alert is raised per gate, naming only the gate and the age; no second one while it is open. A scanner offline with a stale list warns its operator to call a supervisor, and stops trusting the list 2 hours past the end of its shift (D-43). When it syncs, any pass it admitted that the server would have refused is counted (the person is inside) and raises a high-severity alert. A scanner with no trusted list refuses what it cannot check. |
 | Sudden zone density spike | Capacity thresholds in v1; predictive model later | Amber capacity warning in Admin Command. With the model, the warning arrives about 15 minutes before saturation and suggests overflow routing. |

@@ -59,7 +59,7 @@ tests of their own.
 | `packages/ui` | Tokens, one shared theme file with dark and light themes, the theme module and `ThemeSwitch`, the ambient field, the brand module, reward-on-click primitives, shared form controls (Select, Field, TextInput, TextArea, Checkbox, Dialog, Button, ActionButton), the admin shell (top bar, rail, status bar), and a mobile kit (install, offline, wake lock) |
 | `packages/contracts` | Done: every enum, all 132 REST endpoints, all four WebSocket channels, the role matrix pinned by a test, error and scan-result copy, and state words |
 | `packages/db` | Done: the full schema, migrations 0000–0035, rules, purge, pruning, seed (see §1.4) |
-| `packages/mock` | Seeded fixtures, controllable clock, `MockRealtime`, all nine scenarios, and mocks of the admin's calls. **MSW request handlers not built**: mock builds read an in-process store that returns the contract shapes |
+| `packages/mock` | Seeded fixtures, controllable clock, `MockRealtime`, all nine scenarios, and mocks of the admin's calls. **No MSW request handlers** (dropped by D-51): mock builds read an in-process store that returns the contract shapes |
 
 ### 1.2 Screens — what exists
 
@@ -98,7 +98,7 @@ Measured on 2026-11-24 from real-API production builds, gzip:
 | --- | --- | --- |
 | Pass screen ≤ 125 KB (O-15) | 128.1 KB | **Over by about 3 KB** |
 | Admin initial JS ≤ 200 KB (O-26) | 197.4 KB | Within, with little room |
-| Scanner (no size budget) | 125.6 KB JS + 9.7 KB styles | |
+| Scanner ≤ 150 KB (D-43, set 2026-12-03) | 125.6 KB JS + 9.7 KB styles | Within, measured before the budget was set |
 
 These were measured with a script that follows the build's own imports: for the pass, the page,
 its styles, the start-up code, and the pass screen, without the API client, which loads after the
@@ -175,7 +175,7 @@ Also unverified in the apps:
 5. **Pass bundle** measured over its 125 KB budget (§1.2), to be confirmed.
 6. **Admin:** the leave-without-saving guard does not catch the browser's Back button.
 7. **Operator login lockout** (5 failures in 15 minutes) can be used to lock a named operator out.
-8. **MSW request handlers** are not built in `packages/mock`.
+8. **MSW request handlers** were dropped by D-51 (2026-12-03); nothing to build.
 9. **Admin placeholders:** D11 Staff & shifts, D13 Reports, D13b Event report, and D14 Settings. The
    Reports entry in the rail and Settings in the operator menu lead to them.
 10. **Admin attendee actions** in the workspace detail sheet (resend, revoke, rebind, change tier)
@@ -217,7 +217,7 @@ What each earlier phase set out to deliver, kept as history. How far each got is
 | Phase | What it set out to deliver | Where its unfinished work now sits |
 | --- | --- | --- |
 | Checkpoint 0 — Look | Expressive Attendee Portal in the Direction A structure; instrument-dense Admin and Scanner; radius 0 and hairlines; the abstract zone grid as the only map. Reopened by the rebrand (D-18, D-19) and closed by the choice of identity (D-20) | The look is revisited in the improvement phase (§2.3, O-27) |
-| 0 — Foundations | The contracts package with enums first; the mock layer with seeded fixtures, live simulation, named scenarios and a controllable clock ([02 §8](02-architecture.md)); the attendee fixtures moved behind it; the scanner scaffold; the shared theme; bundle sizes measured | Mock request handlers, if still wanted, wait until after 5.2 |
+| 0 — Foundations | The contracts package with enums first; the mock layer with seeded fixtures, live simulation, named scenarios and a controllable clock ([02 §8](02-architecture.md)); the attendee fixtures moved behind it; the scanner scaffold; the shared theme; bundle sizes measured | Mock request handlers were dropped by D-51 |
 | 1 — Attendee Portal | A1–A9 on the contracts; four tiers; rotating QR; single-use emailed copy; the `UNDER REVIEW` state; A10 Invitation; A11 Kiosk once O-10 is settled | A10 in Slice 6; A11 under Later (O-10) |
 | 1B — Backend skeleton (D-15) | A thin real backend straight after the portal: sign-in, events, and scan ingest with the occupancy rules and one live channel; gate-rate rows from the first scan (D-16). From then on each endpoint switched to the real server as it was built | — |
 | 2 — Admin Command | The chrome; D1, D9 and D10 first, because they define the telemetry contract; then D7, D8, D12; then D3–D6, D11, D13, D14 and first-run setup | — |
@@ -277,7 +277,7 @@ Controls marked **Hardening** in [03](03-security-privacy.md) ship in this phase
     (queue a job, run it, schedule it);
   - every migration applied to an empty database and to the previous release's;
   - schema generation shows no difference, and no applied migration has been edited;
-  - builds within the bundle budgets (pass 125 KB, admin 200 KB, scanner);
+  - builds within the bundle budgets (pass 125 KB, admin 200 KB, scanner 150 KB);
   - dependency audit, secret scanning and static security analysis;
   - no stray files at the repository root.
 - Branch protection: changes reach `main` only by pull request, with these checks required.
@@ -288,8 +288,14 @@ Controls marked **Hardening** in [03](03-security-privacy.md) ship in this phase
 **Goal:** many organisers, their data kept apart by the database itself (D-26).
 
 1. Record the design. Decided: one sign-in and one wallet per person, each organiser's data about
-   them kept separately behind a hidden directory (D-27); organisers sign up on a trial (D-31).
-   Still to settle: addresses of the form `/{organiser}/{event}`, and Synan's own staff (O-33). S
+   them kept separately behind a hidden directory (D-27); organisers sign up on a trial (D-31),
+   which is also the free tier, with plans and prices set by hand (D-45); event addresses of the
+   form `/{organiser}/{event}`; Synan's own staff with no standing access, a 24-hour support grant
+   the organiser approves, and a 4-hour emergency access needing two Synan administrators and a
+   reason; an organiser that leaves has 30 days to export, then its key is destroyed; deleting a
+   personal account stops sign-in at once and erases within 24 hours, except records of paid
+   orders, once paid entry exists, kept only as long as the law requires (D-44). Nothing is left
+   to settle; what remains is writing it into the table-by-table plan. S
 2. Every table an organiser owns carries the organiser. Database rules stop one organiser's room
    being attached to another's event. Uniqueness becomes per organiser (event address, wristband
    identifier, email lookup). Memberships replace the single role on a user. Scan-table partitions
@@ -305,13 +311,13 @@ Controls marked **Hardening** in [03](03-security-privacy.md) ship in this phase
    token against organiser A's data must be refused, on both backends and on real PostgreSQL with
    the three database logins. M
 7. Organiser sign-up and onboarding with the trial limits (D-31), a minimal Synan console, and the
-   table of plan limits (O-34). M
+   table of plan limits (D-45). M
 
 Nothing is deployed, so this is cheap now. Done later it would cost two to three times as much, plus
 the rework of every feature built in between. These are **not started before 5.2 passes its gate**,
 because they would be redone: shared rate-limit tables; live-update channel naming; the mail provider;
 key management and rotation; backup and export tooling; A10 Invitation, A11 Kiosk and wallet passes;
-cryptographic wristbands; webhook and report-schedule changes; mock request handlers; any new list or
+cryptographic wristbands; webhook and report-schedule changes; any new list or
 search endpoint; the venue edge gateway.
 
 #### 5.3 Production core (about 3–4 weeks, overlapping the end of 5.2)
@@ -367,7 +373,7 @@ not assumed.
   down (switch to SMS or desk codes); a bad deploy during an event; a key compromised; a suspected
   leak between organisers; one organiser overloading the platform.
 - A restore drill; the outside security test (penetration test); a status page; a support console
-  (organiser and event health, limits, resend and unlock, audit export, support grants, O-33).
+  (organiser and event health, limits, resend and unlock, audit export, support grants, D-44).
 - An event-day freeze: no deploys or migrations while an event of more than 1,000 attendees is live
   or within 2 hours of doors, except urgent fixes approved by two people.
 - The accessibility fixes found in the review: pages reflow at 320 px wide; sticky bars never hide the
@@ -402,23 +408,44 @@ working, behind a switch per organiser until it is ready. A slice may start once
 gate; slices then run alongside 5.3–5.5. Large real events wait for 5.4 and 5.5 (§5). The behaviour
 each slice delivers is specified in [01](01-product.md).
 
+**Build order (D-56, 2026-12-03).** The owner set the order in which the product is widened. Where
+it differs from the slice numbers below, this order wins; the slices keep their numbers as names.
+Nothing in it is built.
+
+1. **5.2 Many organisers** (§2.2), first.
+2. **The event-settings foundation and presets:** the profile with today's behaviour as the default
+   preset (Slice 1), then the presets and simple events (Slice 2), including the four presets added
+   by D-55 as their switches arrive.
+3. **Groups, plus-ones and children**, with the desk's family view (Slices 4 and 6, and the parts of
+   Slice 8 that concern children and guardians; the group model is D-47).
+4. **Wristbands on or off, walk-ins, the questions editor, ticket types and codes** (the carrier
+   policies of D-32, and switches proposed in [01 §12.1](01-product.md)).
+   With it, the wristband-ordering guide (D-57): suppliers, landed cost and the questions to ask,
+   kept by Synan's staff; no payments, no commission.
+5. **Mobile money, SMS and WhatsApp** (Slices 3 and 7; door sales are D-53, organisers paying for
+   packs is D-45). The mobile-money merchant accounts and the "SYNAN" sender-name registration start
+   now (§5), because they take weeks.
+6. **Then by demand:** the remaining slices and proposed switches as organisers ask for them. The
+   daily attendance register and allowance list (D-52) and exhibitor lead capture (D-54) wait for
+   the legal review.
+
 | Slice | Delivers | Makes possible | Depends on | Size |
 | --- | --- | --- | --- | --- |
 | 1 — Groundwork | Nothing visible changes. Each event gets a profile holding today's behaviour; one ticket type per tier made automatically; access rules by ticket type; passes listed by registration, each with a holder; a reason on every refusal; server messages and notifications stored as codes with values, not English sentences, so the language work does not grow; new styles written with start and end sides rather than left and right | Everything after it | 5.2 | M |
-| 2 — Simple events | Event type and presets in the wizard; the simple venue; the "QR at every gate" carrier policy; event limit, on-site limit and registration window; approval for any ticket type; cancel and postpone; the rehearsal state and a demo event; save as template and repeat weekly ([01 §9, §12, §13, §18.2](01-product.md)) | Classes, simple weddings, church services and community gatherings without wristbands | Slice 1; D-32; O-38 | M–L |
-| 3 — Reaching every phone | Contacts by email or mobile number; SMS sign-in codes with limits against abuse; the sent copy in place of the emailed copy; the light pass page; the short pass code; printable passes and door list; delivery status per channel; guest-list import from Excel or CSV with bulk sending; a longer stock of codes on the phone once O-07's review passes ([01 §5, §11.5](01-product.md)) | Guests without email or a smartphone; the organiser's real starting point, a guest list | Slice 1; the mail queues of 5.3; D-33, D-34; O-50, O-51; the "SYNAN" sender name registered (§5) | L |
+| 2 — Simple events | Event type and presets in the wizard; the simple venue; the "QR at every gate" carrier policy; event limit, on-site limit and registration window; approval for any ticket type; cancel and postpone; the rehearsal state and a demo event; save as template and repeat weekly ([01 §9, §12, §13, §18.2](01-product.md)) | Classes, simple weddings, church services and community gatherings without wristbands | Slice 1; D-32; D-46 | M–L |
+| 3 — Reaching every phone | Contacts by email or mobile number; SMS sign-in codes with limits against abuse; the sent copy in place of the emailed copy; the light pass page; the short pass code; printable passes and door list; delivery status per channel; guest-list import from Excel or CSV with bulk sending; a longer stock of codes on the phone once O-07's review passes ([01 §5, §11.5](01-product.md)) | Guests without email or a smartphone; the organiser's real starting point, a guest list | Slice 1; the mail queues of 5.3; D-33, D-34, D-49; the "SYNAN" sender name registered (§5) | L |
 | 4 — Parties | Named guests; held passes and the pass wallet; the desk's party view; cancelling and adding a member ([01 §11.1–§11.4](01-product.md)) | Couples, families, delegations | Slice 1 | L |
-| 5 — Emergency mode | Opening the gates, headcount by zone, broadcast on every channel, muster points ([01 §18.1](01-product.md)). Needed before any large real event | Safe large events | Slice 3 for SMS broadcasts; O-46 | M |
-| 6 — Handover and households | Handing a pass over and claiming it; transfer; change of manager; household invitations with a reply and questions per person (A10 Invitation); tables and seats ([01 §11.3–§11.5, §13.5](01-product.md)) | Weddings and galas complete | Slices 3 and 4; O-40, O-41, O-42 | L |
-| 7 — Languages and messages | Shared wording catalogues, and Swahili for the attendee app and scanner; the message plan with quiet hours, daily limit, opt-out list and the organiser's own wording; WhatsApp delivery once Meta has approved the business and its templates; event certificates; the survey link ([01 §16, §17](01-product.md)) | Swahili speakers; the cheapest channel per message; the organiser's messaging | Slices 1 and 3; O-52, O-53, O-54 | L |
-| 8 — Dependants and safety | Age bands; guardians and consent on someone's behalf; age rules; identity and age checks at the gate; agreements; access needs; companions ([01 §11.6, §11.7, §18.4–§18.6](01-product.md)) | Children's events; age-restricted events | Slice 4; D-30; O-44, O-47; legal review | L |
+| 5 — Emergency mode | Opening the gates, headcount by zone, broadcast on every channel, muster points ([01 §18.1](01-product.md)). Needed before any large real event | Safe large events | Slice 3 for SMS broadcasts; D-48 | M |
+| 6 — Handover and households | Handing a pass over and claiming it; transfer; change of manager; household invitations with a reply and questions per person (A10 Invitation); tables and seats ([01 §11.3–§11.5, §13.5](01-product.md)) | Weddings and galas complete | Slices 3 and 4; D-47 | L |
+| 7 — Languages and messages | Shared wording catalogues, and Swahili for the attendee app and scanner; the message plan with quiet hours, daily limit, opt-out list and the organiser's own wording; WhatsApp delivery once Meta has approved the business and its templates; event certificates; the survey link ([01 §16, §17](01-product.md)) | Swahili speakers; the cheapest channel per message; the organiser's messaging | Slices 1 and 3; D-49 | L |
+| 8 — Dependants and safety | Age bands; guardians and consent on someone's behalf; age rules; identity and age checks at the gate; agreements; access needs; companions ([01 §11.6, §11.7, §18.4–§18.6](01-product.md)) | Children's events; age-restricted events | Slice 4; D-30, D-48; legal review | L |
 | 9 — Extras | Collection points, including balances offline ([01 §14](01-product.md)) | Meals, drinks, bags, parking | Slice 1 | L |
 | 10 — Several days and tickets bought elsewhere | Days a ticket is valid; overnight reset; no re-entry; wristbands everywhere; imported ticket codes ([01 §12, §13.6](01-product.md)) | Festivals and concerts | Slice 2; the compact allowlist of 5.4; D-36 | M–L |
-| 11 — Places, waiting lists and the rest | Waiting lists; places in sessions with release of no-shows; allocations; release to a guardian; finding a child ([01 §11.5, §11.6, §13.3, §13.4](01-product.md)) | Workshops with places; sponsors and exhibitors; school events | Slices 4 and 8; O-45 | L |
+| 11 — Places, waiting lists and the rest | Waiting lists; places in sessions with release of no-shows; allocations; release to a guardian; finding a child ([01 §11.5, §11.6, §13.3, §13.4](01-product.md)) | Workshops with places; sponsors and exhibitors; school events | Slices 4 and 8; D-48 | L |
 
-**Later, in no fixed order:** Luganda, then French (O-52); a sender name per organiser (D-34); the
+**Later, in no fixed order:** Luganda, then French (D-49); a sender name per organiser (D-34); the
 pay link through the organiser's own payment account, when a paying promoter needs it (D-36, L);
-wallet passes; A11 Kiosk (O-10); a listing across organisers (O-31); a voice note on WhatsApp
+wallet passes; A11 Kiosk (O-10); a listing across organisers (D-44); a voice note on WhatsApp
 explaining how to enter.
 
 ### 2.5 Phase 6 — Edge AI
@@ -522,9 +549,9 @@ estimates from the scale study, not measurements.
 | The legally promised purge never runs | A job runner in production with an alert when any job is overdue (5.3) |
 | One organiser's busy event slows the others | Limits per organiser, fair queues, a separate scan path; the noisy-neighbour load test (5.4) |
 | One phone holding many passes invites resale, or passes given to strangers | Named passes, identity checks an event can switch on, a separate rotating code per pass, re-issue on handover |
-| Relaxing D-11 and D-05 per event: a reusable code is as easy to copy as a basic wristband, and QR at interior gates is slower | Limited to presets, and refused when the event has VIP or Private Invitation tickets (D-32, O-36) |
+| Relaxing D-11 and D-05 per event: a reusable code is as easy to copy as a basic wristband, and QR at interior gates is slower | Limited to presets, and refused when the event has VIP or Private Invitation tickets (D-32, D-46) |
 | Access rules over tiers, ticket types, ages and bookings are easy to misconfigure, so doors wrongly open or shut | A "who can enter this room now" preview; heavy tests of the rule evaluation |
-| Children's data and the location exceptions; someone posing as a guardian | Legal review before launch (D-30, O-44); release only to linked adults; lookups narrow, reasoned and audited |
+| Children's data and the location exceptions; someone posing as a guardian | Legal review before launch (D-30, D-48); release only to linked adults; lookups narrow, reasoned and audited |
 | A forwarded claim link, or a guest record merged into the wrong account, hands a pass to the wrong person | Links tied to a contact; re-issue on handover; erasing everywhere done only by Synan |
 | Emergency mode misused | A typed confirmation, an alert to every operator, and an audit entry |
 | Fraud that makes Synan send codes to costly numbers ("SMS pumping") | Limits per number, per address and per number prefix; accepted countries set per event; bot protection on sign-up and sign-in |
@@ -551,21 +578,25 @@ estimates from the scale study, not measurements.
 
 Things outside the build phases that must exist before Synan runs a real event. None is started.
 
-**Actions to start now.** Both take time that the build cannot shorten.
+**Actions to start now.** Each takes time that the build cannot shorten.
 
 1. **Measure the network delay** from MTN and Airtel Uganda and from Safaricom to Azure South
    Africa North (Johannesburg), and to AWS Cape Town for comparison, before the hosting is set up
    (D-29). If Johannesburg's delay is bad, AWS Cape Town is used instead.
 2. **Register the "SYNAN" sender name** with MTN and Airtel, and start Meta's business verification
    for WhatsApp (D-34). Each takes weeks.
+3. **Open mobile-money merchant accounts** for collecting organisers' payments for event packs
+   (D-45, D-56). This takes weeks too.
 
-**Legal reviews that must finish before launch.** Two decisions are binding for the build but must be
+**Legal reviews that must finish before launch.** These decisions are binding for the build but must be
 confirmed in law before the first real event:
 
 - who answers for the data: the organiser as controller of event data, Synan as processor and as
   controller of accounts (D-28), confirmed by a lawyer;
 - what declining presence consent means: the person is still counted for safety but left out of
   movement analysis, and declining never blocks entry (D-30), confirmed by legal review.
+- the daily attendance register and the allowance lists built from it (D-52), and exhibitor lead
+  capture (D-54): neither is offered until the lawyer's review covers it.
 
 | Item | Why | Decision or open question |
 | --- | --- | --- |
@@ -574,7 +605,7 @@ confirmed in law before the first real event:
 | Encryption keys and the three database logins in a key vault, never in a settings file | The server refuses to start in production without them; the planned key vault and rotation replace environment settings (fault 21) | |
 | A Resend account with a verified sending domain, and separate streams for urgent and bulk mail | Passes, sign-in links and invitations are only logged today | D-35 |
 | SMS and WhatsApp senders: a local SMS provider with direct MTN and Airtel routes, and Meta's WhatsApp service, under the one "SYNAN" name (action 2) | A sender name registered separately with MTN and Airtel takes about 2 weeks, needs a letter on company letterhead and sample messages, and costs about UGX 250,000 a month per name; WhatsApp needs Meta business verification, a display name, and approval of each message template in each language | D-33, D-34 |
-| An outside security test (penetration test) | Scope: separation between organisers, sign-in, the scanner's offline cryptography, the allowlist, live connections. About USD 8,000–20,000 | O-55 |
+| An outside security test (penetration test) | Scope: separation between organisers, sign-in, the scanner's offline cryptography, the allowlist, live connections. About USD 8,000–20,000 | D-50 |
 | Venue-owned Android gate devices, or fixed readers, for events that use wristbands | A web app can read wristbands only in Chrome on Android (D-09) | O-14 |
 | Wristband stock and the chip profile for VIP and Private Invitation bands | For events that use wristbands | O-03 |
 | Trademark search for the name and the mark; purchase of the domains | Only web searches and domain lookups have been done (D-18, D-20) | |
@@ -582,10 +613,10 @@ confirmed in law before the first real event:
 | Registration with data-protection regulators | Uganda: the Personal Data Protection Office, renewed yearly. Kenya: the Data Commissioner, above set thresholds. Tanzania: every controller and processor, valid 5 years. Organisers are prompted to register too | D-28 |
 | A privacy notice for each channel and language; terms between Synan and organisers, separate from a template for each event's terms; records of processing; a named privacy contact | The system processes personal and presence data | D-28 |
 | A breach runbook | Uganda expects notice immediately; Kenya and the GDPR within 72 hours | |
-| Privacy policy, terms, consent wording and children's data handling, reviewed by a lawyer | The system processes personal and presence data, including children's. Includes the two legal reviews above | D-28, D-30; O-06, O-08, O-11, O-44 |
+| Privacy policy, terms, consent wording and children's data handling, reviewed by a lawyer | The system processes personal and presence data, including children's. Includes the legal reviews above | D-28, D-30, D-48; O-06, O-08, O-11 |
 | The retention grace period confirmed | The purge is irreversible | O-06 |
 | A decision on event photographs | Screens are built for both cases | O-20 |
 | Apple and Google Wallet passes | Specified in [06 A4](06-screens.md), not built; needs developer accounts and certificates, per organiser, so after 5.2 | |
-| A status page, an on-call rota, and an event-day support line by phone and WhatsApp | Organisers need help on the day | O-55 |
+| A status page, an on-call rota, and an event-day support line by phone and WhatsApp | Organisers need help on the day | D-50 |
 | An accessibility review against WCAG 2.2 AA, and the load tests of [02 §9](02-architecture.md) | Gates 5.4 and 5.5 | |
-| The running budget approved | About USD 1,500 a month for production and staging | O-55 |
+| The running budget approved | About USD 1,500 a month for production and staging: a working estimate, checked against the providers' price lists before money is committed | D-50 |

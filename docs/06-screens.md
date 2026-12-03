@@ -641,7 +641,7 @@ plan; an admin may change another person's role, with the second factor.
 **D12 · Gate health `/admin/gates`**
 Every checkpoint as a row, faults first: label, direction, perimeter or interior, hardware ID, link
 state, heartbeat age, queue depth, clock offset (flagged past two minutes, D-14), allowlist age
-(flagged when stale, O-05), last scan. One figure per gate, the scans in the last 15 minutes; the
+(flagged when stale, D-43), last scan. One figure per gate, the scans in the last 15 minutes; the
 rest is said in words. A `Wall` view from 1280px shows a card per gate for the wall display, sorted
 faults-first. It updates as gate health changes. This is where "gate 3 is offline" gets escalated.
 
@@ -761,8 +761,9 @@ scan not yet sent is simply held back. An undone row reads `Undone`; a refused u
 **S4 · Queue `/scan/queue`**
 Pending sync count, oldest age, last sent, the age of the pass list (allowlist), per-result
 breakdown, `Retry now`, and a hard warning when the phone is offline and the allowlist is stale
-beyond the fail-open window (P-09, O-05): "Known passes are still let in, and each one raises an
-alert. Call your supervisor." After a sync, any scans the server found in conflict with another
+beyond the fail-open window (P-09, D-43): "Known passes are still let in, and each one raises an
+alert. Call your supervisor." Two hours after the end of the shift the list is no longer trusted
+and the warning says so: unchecked passes are refused (D-43). After a sync, any scans the server found in conflict with another
 gate are listed under "Conflicts found at the last sync" with the outcome, so the operator learns
 what the gate could not have known (D-13). The device's clock offset is shown, with a warning past
 two minutes (D-14).

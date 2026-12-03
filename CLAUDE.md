@@ -67,7 +67,7 @@ questions) and `docs/07-roadmap.md` (§1 where we are, §2 the way forward).
 
 ## Where we are and what is next
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 **Branches on GitHub**
 
@@ -144,23 +144,34 @@ and `docs/06-screens.md` describe the design as built. — Axel
 
 **Next (roadmap step 5.2, "Many organisers")**
 
-Starts when 5.1 is done. A table-by-table plan was written; its eleven questions for the owner come
-first, each with a recommendation: web addresses of the form `/organiser/event`; Synan's own staff
-get no standing access to an organiser's data (an organiser-approved 24-hour support grant, and a
-two-admin 4-hour emergency access); an organiser who leaves has 30 days to export before their key
-is destroyed; deleting a personal account stops sign-in at once and erases within 24 hours.
+Starts when 5.1 is done. A table-by-table plan was written; its design questions are now answered
+(D-44): web addresses of the form `/{organiser}/{event}`; Synan's own staff get no standing access
+to an organiser's data (an organiser-approved 24-hour support grant, and a two-admin 4-hour
+emergency access); an organiser who leaves has 30 days to export before its key is destroyed;
+deleting a personal account stops sign-in at once and erases within 24 hours, except records of
+paid orders, once paid entry exists, kept only as long as the law requires.
+
+**The switchboard decisions (2026-12-03)**
+
+The owner answered "Accept all" to every open recommendation: decisions D-43 to D-56 in
+`docs/00-index.md`. They settle most open questions (scanner offline limits and a 150 KB scanner
+ceiling, many organisers, pricing with the trial as the free tier, groups and children, messages,
+running costs, Playwright and WCAG 2.2 AA) and add, from the switchboard research, a group model, a
+daily attendance register with allowance lists (after the legal review), door sales recorded but
+never held, later exhibitor lead capture, four new presets, a list of proposed switches, and the
+build order after 5.2 (`docs/07-roadmap.md` §2.4). None of the new product work is built. — Axel
 
 **Waiting on the owner**
 
-- The eleven many-organisers questions.
-- Confirm two small rules: the scanner works offline from an out-of-date pass list for 2 hours past
-  the end of a shift, with a warning, then stops; and a 150 KB size ceiling for the scanner app.
+- The original eleven many-organisers questions may still be on the original laptop, in the
+  table-by-table plan. When found, compare them with D-44 and raise any that it does not answer.
 - Let the lead agent stop every session on the original laptop for a few minutes, so its project
   folder can be moved to `synan` (steps below, O-56). On the second PC, delete the old, empty
   `D:\Connexia` folder. — Axel
-- Two things only the owner can start, because they take weeks: registering the "SYNAN" sender name
-  with the mobile networks, and a lawyer's review of who answers for the data (D-28) and what
-  declining presence tracking means (D-30).
+- Things only the owner can start, because they take weeks: registering the "SYNAN" sender name
+  with the mobile networks; opening mobile-money merchant accounts (D-45, D-56); and a lawyer's
+  review of who answers for the data (D-28), what declining presence tracking means (D-30), and now
+  also the daily attendance register, allowance lists and exhibitor lead capture (D-52, D-54).
 
 **Moving the project folder from `connexia` to `synan` (O-56)**
 

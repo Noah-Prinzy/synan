@@ -31,18 +31,18 @@ Supporting choices (D-17):
 | Concern | Choice | Why |
 | --- | --- | --- |
 | Routing | React Router | Already in all three apps |
-| Server data in the client | TanStack Query | Caching, retries, and background refresh without hand-written state |
+| Server data in the client | The shared API client, no caching library | TanStack Query was named here and dropped by D-51 |
 | WebSocket server | `ws` | Minimal, no protocol of its own to work around |
 | Tokens and signatures | `jose` | Signed access tokens and the signed portal QR ([03 §2](03-security-privacy.md)) |
 | Schema and migrations | Drizzle | TypeScript-first, stays close to SQL, which partitions and row-level security need |
 | Background jobs | pg-boss | Runs on PostgreSQL: purge, report export, email, scheduled reports. No second datastore |
 | Real-time fan-out | PostgreSQL `LISTEN` / `NOTIFY` | Enough for one server. Replaced by a message broker only when there is more than one |
-| Scanner offline | `vite-plugin-pwa` and IndexedDB | Installable shell, cached allowlist, queued scans |
+| Scanner offline | A hand-written service worker and IndexedDB | Installable shell, cached allowlist, queued scans. `vite-plugin-pwa` was dropped by D-51 |
 | QR reading | Browser `BarcodeDetector`, with a WebAssembly decoder as fallback | Native speed where available |
 | Email | Resend, on a verified domain (D-35) | Separate streams for urgent mail (sign-in links) and bulk mail (passes) |
 | SMS and WhatsApp | A local SMS provider with direct MTN and Airtel routes; Meta's WhatsApp service (D-34) | One shared sender name, "SYNAN" |
 | File storage | S3-compatible object storage | Report exports behind signed short-lived links |
-| Tests | Vitest for units; Playwright driving the named scenarios in §8 | The scenarios are the acceptance tests |
+| Tests | Vitest for units; Playwright (D-51) driving the named scenarios in §8 | The scenarios are the acceptance tests |
 
 **Deliberately absent in version 1: Redis, a message broker, and a second database.** Peak load is
 40 scans per second, which one PostgreSQL instance handles comfortably. Each is added only when a
@@ -553,11 +553,10 @@ code and a mock build carries no API client. Screens never know which one they a
 read the same contract shapes either way. In API mode, Admin Command and the Gate Scanner show a
 sign-in screen; in mock mode, sign-in is a stand-in.
 
-The mock is an in-process store that returns the contract shapes directly. The MSW request
-handlers described below would let screens in mock mode fetch over HTTP exactly as they do in API
-mode.
+The mock is an in-process store that returns the contract shapes directly. MSW request handlers,
+once planned so that screens in mock mode would fetch over HTTP, were dropped by D-51.
 
-- **REST:** MSW handlers built from the same Zod schemas, backed by seeded fixtures — 2 venues,
+- **REST:** the in-process store, built from the same Zod schemas and backed by seeded fixtures — 2 venues,
   60 rooms, 1,400 attendees, 40,000 scans.
 - **WebSocket:** `MockRealtime`, implementing the same client interface as the real socket, able to
   replay named scenarios:
@@ -607,6 +606,7 @@ These are binding and testable.
 | Admin initial JS, route-split | ≤ 200 KB gzip, including the client that checks every request and reply against the contracts (O-26) |
 | Attendee pass screen | ≤ 125 KB gzip for everything loaded before the pass appears (HTML, styles, code; fonts excluded), first paint < 1.2 s on 4G (O-15) |
 | Scanner first interactive | < 1.5 s, fully usable offline thereafter |
+| Scanner app size | ≤ 150 KB gzip for what it loads to start, code and styles (D-43) |
 
 Sizes are gzip, for a real-API build. The admin
 figure is the JavaScript a signed-in operator loads to open the Command Center. The pass figure
