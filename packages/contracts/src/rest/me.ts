@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { Id, IsoDateTime, pageOf, PageQuery } from "../common.js";
 import { AttendeeTier, CarrierKind, CarrierState, CredentialState, NotificationKind, RegistrationState } from "../enums/index.js";
+import { DESK_SECRET_PATTERN } from "../desk-code/index.js";
 import { QR_PREFIX_PORTAL, QR_TEXT_LENGTH } from "../qr/index.js";
 import { ATTENDEE, endpoint, type Access } from "./endpoint.js";
 import { EventRef, EventSession } from "./events.js";
@@ -99,6 +100,12 @@ export const PortalCodeBatch = z.object({
   /** Seconds each code is shown before the next takes over. */
   rotate_every_s: z.number().int().positive(),
   server_time: IsoDateTime,
+  /**
+   * Additive (D-42): this pass's desk secret, 32 random bytes base64url. The phone keeps it with
+   * the codes and derives the four-digit desk code from it (`@synan/contracts/desk-code`), offline
+   * included. Only ever sent to the pass's own holder; a replaced pass has a new one.
+   */
+  desk_secret: z.string().regex(DESK_SECRET_PATTERN).optional(),
 });
 export type PortalCodeBatch = z.infer<typeof PortalCodeBatch>;
 

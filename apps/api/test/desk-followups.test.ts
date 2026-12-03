@@ -10,7 +10,7 @@ import type { Role } from "@synan/contracts/enums";
 import type { KioskRegistration, StaffAssignment, TokenPair } from "@synan/contracts/rest";
 import { hashPassword } from "../src/lib/crypto.js";
 import { nfcIdentifier } from "../src/domain/scan-service.js";
-import { band, devEmail, errCode, mfaCode, postScans, scan, startHarness, type Harness } from "./helpers.js";
+import { band, devEmail, errCode, mfaCode, postScans, scan, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 let h: Harness;
 let organiser: string;
@@ -87,6 +87,7 @@ describe("6 · a lost-band replacement reads `replaced` in the inventory", () =>
     await importBand(fresh);
     const admin = (await h.login(h.seed.emails.admin)).access_token;
     const stepped = (await h.call<TokenPair>("POST", "/auth/mfa/verify", { token: admin, body: { code: mfaCode(h) } })).body.access_token;
+    await deskIdChecked(h, stepped, k.registration.id); // D-42
     const r = await h.call<{ id: string }>("POST", `/carriers/${k.carrier!.id}/rebind`, { token: stepped, body: { identifier: fresh, reason: "lost in the hall", disposition: "lost" } });
     expect(r.status).toBe(200);
     const inv = await h.call<{ recent: { action: string; carrier_id: string; band_hint: string }[] }>("GET", `/credentials/inventory?event_id=${h.seed.eventId}`, { token: organiser });

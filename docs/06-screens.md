@@ -107,9 +107,15 @@ screen above the bottom bar, or on the keyboard while typing.
 - Profile: event-defined fields from `profile_jsonb` — rendered from a schema-driven form (text, select,
   multi-select, consent checkbox). Consent for zone presence is a separate, unticked-by-default row with
   a plain-language explanation and a `what we store` disclosure (P-12).
-- Confirm: summary, `Send my pass` primary action.
+- Confirm: summary, then the **Bring photo ID** notice (D-42; an ID card icon and the heading in the
+  warning colour on a plain panel, the words in ink: "At the wristband desk you may be asked for an
+  ID with your name and photo: a national ID, passport, driving licence, or a student or work ID.
+  The name must match your registration."), then the `Send my pass` primary action.
 Success replaces the step body with an inline confirmation, "You're in.", left-aligned with the
-event in a side panel on a computer (the approved layout of 2026-12-02): the pass link has been
+event in a side panel on a computer (the approved layout of 2026-12-02). Right under the heading
+stands the same **Bring photo ID** notice, as a full panel, so nobody is surprised at the desk
+(D-42). "What happens next" says, third: at the wristband desk, show the pass and read out the
+four-digit desk code on it (or show your photo ID) to collect your wristband. Then: the pass link has been
 emailed (`POST /users/register` answers 202), "Open it on your phone: it signs you in and opens your
 pass", with an action to send it again. Under it, the prompt `Save your pass for when you have no
 signal` (described under A4); someone not yet signed in on this device is told to save the pass
@@ -149,6 +155,19 @@ Doors, Venue and Wristband as a short list, the actions, and the save prompt.
   in the event's time zone (with the day added when it was not today there). The phone app shows
   the same line under the event name. It comes from `checked_in_at` in `GET /me/registrations`, so
   it appears on the next load of the pass, not the moment the gate admits them.
+- **Desk code** (D-42), under the QR on every usable pass: "Desk code", four large mono digits, a
+  thin bar for what is left of the code's 30 seconds ("Changes every 30 seconds"), and "If the
+  wristband desk asks, read this code to the clerk. It works with no signal." The phone works the
+  code out from the pass's desk secret, kept with the codes, so it shows offline and after the
+  codes run out. A phone that has never opened the pass online says the code appears once it has,
+  and that the desk checks photo ID instead. This is not the six-character bind code of A5.
+- **The desk asks.** When the wristband desk opens this attendee, the open pass brings the code to
+  the front in a sheet (from `stream/me`, `desk.request`): "The desk is setting up your wristband.
+  Read this code to the clerk.", with `Done`; it goes by itself after two minutes. If the phone
+  already allowed notifications and the page is in the background, a notification says so too (it
+  never shows the code). Offline there is no sheet: the block is simply on the pass.
+- While no band is bound, one line under the statement: **Bring photo ID:** the wristband desk may
+  ask for an ID with your name and photo.
 - Wristband, one of three: `Bound · ends 9F3A` (the band's last four characters, never the whole
   UID) with the band icon; `Not bound yet`, with `Bind a band` and where to bind one; or `Reported
   lost`, with `Bind a new band`. Reporting a band lost is on A8.
@@ -188,7 +207,7 @@ picture per event) and stops asking; the installed app never asks.
 Two ways, two panels, nothing else (the approved layout of 2026-12-02), under the heading "Bind your
 wristband". **Tap it on your phone** (Web NFC, Android Chrome): `Start tapping`, then `Stop
 reading` while it listens; a phone that cannot read bands says so and points to the desk code.
-**Or type the desk code**: the 6-character code from the provisioning clerk, then `Bind`. Typing a
+**Or type the bind code**: the 6-character bind code from the provisioning clerk, then `Bind`. Typing a
 desk code stops a tap reading in progress. On success, "Band bound." with the band UID and a
 `This band is now you` line. Failure states are explicit:
 `Already bound to another attendee` (with a `get help` action), `Unknown band`, `NFC unavailable on this
@@ -331,7 +350,7 @@ correctly on a shift handover. In the Role column, "both" means admin and organi
 | `/admin/events/:id/reports` | D6.7 | both | `GET /reports?eventId=` | `ReportRow`, `ExportJob`, `ReportChart` |
 | `/admin/events/:id/settings` | D6.8 | admin | `PATCH /events/:id` | `SettingsSection`, `Dialog` (danger zone) |
 | `/admin/attendees` | D7 Attendees | both: the event's attendee table (D6.4); supervisor: attendee lookup | `GET /attendees`, `GET /events/:id/registrations` | `Table`, `Sheet`, `BulkActionBar`, `ConfirmCount` |
-| `/admin/desk` | D8 Wristband desk | both, desk clerk | `GET /admin/events` or `GET /events?scope=work`, `GET /events/:id/registrations`, `GET /registrations/:id`, `GET /credentials/inventory`, `POST /carriers/bind`, `POST /carriers/:id/rebind`, `POST /carriers/desk-code`, `POST /credentials/:id/resend` | `DeskSearch`, `AttendeeCard`, `BindFlow`, `ReplaceFlow`, `DeskCode` (`/admin/credentials` leads here) |
+| `/admin/desk` | D8 Wristband desk | both, desk clerk | `GET /admin/events` or `GET /events?scope=work`, `GET /events/:id/registrations`, `GET /registrations/:id`, `GET /credentials/inventory`, `POST /registrations/:id/desk-request`, `POST /registrations/:id/confirm-identity`, `POST /carriers/bind`, `POST /carriers/:id/rebind`, `POST /carriers/desk-code`, `POST /credentials/:id/resend` | `DeskSearch`, `AttendeeCard`, `ConfirmIdentityStep`, `BindFlow`, `ReplaceFlow`, `DeskCode` (`/admin/credentials` leads here) |
 | `/admin/access-log` | D9 Access log | both, supervisor | `GET /scans` (paged, with totals), `stream/scans` | `VirtualList`, `LogRow`, `ResultChip`, `SearchField` |
 | `/admin/alerts` | D10 Alerts | both, supervisor | `GET /breach-alerts`, `GET /alerts/:id`, `stream/alerts` | `AlertRail`, `SeverityBar`, `AlertDetail`, `WebhookDeliveryRow` |
 | `/admin/staff` | D11 Staff | admin | `GET /staff` | `Table`, `ShiftEditor`, `AssignmentConflict` |
@@ -547,14 +566,31 @@ leads here.
 - **The attendee card:** tier, name, email (or "public visitor"), registration, pass, and band (by
   its last four only), with when they checked in and when their pass was last emailed. A revoked
   pass, a pass under review, or an unconfirmed registration blocks the actions and says why.
+- **Confirm who they are** (D-42), before any band is bound. Opening someone with no band tells
+  their phone (`POST /registrations/:id/desk-request`), whose open pass brings its desk code to the
+  front. The step reads "Confirm who they are": a four-digit field, "Ask for the code on their
+  phone", and `Confirm`; the server checks it (`POST /registrations/:id/confirm-identity`). A wrong
+  code says so and how many tries are left. Five wrong codes for one pass lock code entry for
+  15 minutes (a right code clears the count), and ten in 24 hours lock it until the holder is
+  confirmed by photo ID or the day has passed ("Too many wrong codes for this pass… check their
+  photo ID instead"). Always
+  available: `No code? I checked their photo ID`, which asks once more in a dialog (the name on the
+  ID matches, the photo is the person; any ID with name and photo; nothing about the ID is
+  recorded) and records it. Once confirmed, "Confirmed by desk code" or "Photo ID checked" with the
+  time stands above the bind step, which is open for 10 minutes; after that the step asks again.
+  The server refuses a desk bind without a confirmation in the last 10 minutes
+  (`IDENTITY_NOT_CONFIRMED`). `Lost band` and `Replace the lost band` open the same confirm step
+  first (with a way back), and the server refuses the replacement without it; `Rebind` (a damaged
+  band, the old one in hand) does not ask. Both ways are audited (who, when, which way).
 - **Band number:** a USB or Bluetooth reader types the band's number into the field and presses
   Enter; a clerk without one types the number printed inside the band. On Chrome for Android with
   NFC, `Tap band` reads the band with the phone itself (Web NFC, D-09): one band per tap, then it
   binds as a reader's would. The button does not show where the browser cannot read NFC.
-- **Actions:** with no band, `Bind`, either by scanning the band or by a **desk code**: six
-  characters, valid 10 minutes, used once, that the attendee types on A5; the screen waits until
-  the band is bound. With a band: `Rebind` (a damaged band) and `Lost band` (check photo ID, mark
-  the band lost, replace the pass, bind a new band). A band the attendee reported lost offers
+- **Actions:** with no band, once they are confirmed, `Bind`, either by scanning the band or by a
+  **desk code**: six characters, valid 10 minutes, used once, that the attendee types on A5 (not
+  the four-digit desk code of D-42); the screen waits until
+  the band is bound. With a band: `Rebind` (a damaged band) and `Lost band` (confirm the holder,
+  mark the band lost, replace the pass, bind a new band). A band the attendee reported lost offers
   `Replace the lost band` directly. `Resend the pass`. Rebinding, replacing, and resending ask for
   the second factor (P-10, [03 §3](03-security-privacy.md)); every action is audited.
 - **Stock:** bands in stock, in warning colour below 50 ("Running low"), and today's binds,

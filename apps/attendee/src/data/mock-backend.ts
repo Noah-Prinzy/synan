@@ -240,10 +240,26 @@ function profile(): Profile {
   };
 }
 
+/** D-42: the desk secret travels with the codes; the mock derives it from the registration. */
+function deskSecret(): string | null {
+  try {
+    const saved = localStorage.getItem(CODES_KEY);
+    const kept = saved ? (JSON.parse(saved) as PortalCodeBatch).desk_secret : undefined;
+    if (kept) return kept;
+  } catch {
+    /* fall through */
+  }
+  return portal.codes().desk_secret ?? null;
+}
+
+/** `?desk=request` (mock only): the desk opens this person a moment after the pass opens, as the API's live feed would. */
+let deskDemo = false;
+
 export const mockBackend: Backend = {
   mode: "mock",
   applyDevParams(search) {
     if (new URLSearchParams(search).get("reset") === "1") setBandLost(false);
+    deskDemo = new URLSearchParams(search).get("desk") === "request";
     applyDevParams(search);
   },
 
@@ -374,6 +390,18 @@ export const mockBackend: Backend = {
     realtime.subscribe("/stream/me", (message) => {
       if (message.type === "pass.status") onState(message.data.state);
     }),
+  deskSecret,
+  watchDesk(onRequest) {
+    const stop = realtime.subscribe("/stream/me", (message) => {
+      if (message.type === "desk.request") onRequest({ eventId: message.data.event_id, expiresAt: message.data.expires_at });
+    });
+    const eventId = getPass(null)?.eventId ?? null;
+    const timer = deskDemo && eventId ? window.setTimeout(() => onRequest({ eventId, expiresAt: new Date(clock.now() + 120_000).toISOString() }), 600) : null;
+    return () => {
+      stop();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  },
   boundBand() {
     const uid = portal.bandUid();
     return uid ? { uid, hint: hint(uid) } : null;

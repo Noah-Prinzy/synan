@@ -10,6 +10,7 @@ import { AttendeeApiError, type AttendeeApiClient } from "../data/api-client";
 import {
   bandHintFromCredential,
   checkedInLabel,
+  deskCodeSnapshot,
   hasLostBand,
   passDisplayState,
   selectActiveCode,
@@ -183,6 +184,7 @@ export function PassScreen({
   }, [session?.sub, selectedEventId, online]);
 
   const activeSnap = selectActiveCode(codeEntry?.batch ?? null, nowMs, codeEntry?.serverOffsetMs ?? 0);
+  const deskSnap = deskCodeSnapshot(codeEntry?.batch ?? null, nowMs, codeEntry?.serverOffsetMs ?? 0);
   const needsEventDayUpgrade = shouldUpgradeForEventDay(
     codeEntry?.batch ?? null,
     nowMs,
@@ -465,6 +467,39 @@ export function PassScreen({
         )}
       </TonalPanel>
 
+      {isUsableCredential ? (
+        // D-42: the desk code, read out at the wristband desk. Derived on the phone, so it shows offline.
+        <TonalPanel palette={palette} padding={18}>
+          <Text style={{ color: palette.mutedForeground, fontSize: 12, fontFamily: MONO_FONT, letterSpacing: 0.8 }}>DESK CODE</Text>
+          {deskSnap ? (
+            <View style={{ gap: 8 }}>
+              <Text
+                accessibilityLabel={`Desk code ${deskSnap.code.split("").join(" ")}`}
+                style={{ color: palette.foreground, fontSize: 48, fontFamily: MONO_FONT, letterSpacing: 8, fontVariant: ["tabular-nums"] }}
+              >
+                {deskSnap.code}
+              </Text>
+              <View style={{ height: 3, backgroundColor: palette.muted, overflow: "hidden" }}>
+                <View style={{ height: 3, width: `${Math.round(deskSnap.progress * 100)}%`, backgroundColor: palette.foreground }} />
+              </View>
+              <Text style={{ color: palette.mutedForeground, fontSize: 13 }}>
+                Changes every 30 seconds ({deskSnap.secondsLeft}s). If the wristband desk asks, read this code to the clerk.
+              </Text>
+            </View>
+          ) : (
+            <Text style={{ color: palette.mutedForeground, fontSize: 15, lineHeight: 22 }}>
+              Your desk code appears once this phone has opened the pass with a connection. Without it, the desk checks your photo ID.
+            </Text>
+          )}
+          {!bandHint ? (
+            <Text style={{ color: palette.foreground, fontSize: 14, lineHeight: 20 }}>
+              <Text style={{ color: palette.warning, fontWeight: "700" }}>Bring photo ID: </Text>
+              the wristband desk may ask for an ID with your name and photo.
+            </Text>
+          ) : null}
+        </TonalPanel>
+      ) : null}
+
       <TonalPanel palette={palette} padding={18}>
         <Text style={{ color: palette.mutedForeground, fontSize: 12, fontFamily: MONO_FONT, letterSpacing: 0.8 }}>
           NFC WRISTBAND
@@ -488,7 +523,7 @@ export function PassScreen({
             <Text style={{ color: palette.foreground, fontSize: 15, lineHeight: 22 }}>
               {lost
                 ? "Your previous wristband was marked lost. Collect a replacement at the registration desk, then tap it here to pair."
-                : "No wristband paired yet. Tap your NFC wristband against your phone or enter the 6-character desk code."}
+                : "No wristband paired yet. Tap your NFC wristband against your phone or enter the 6-character bind code."}
             </Text>
             {isUsableCredential ? (
               <ActionButton

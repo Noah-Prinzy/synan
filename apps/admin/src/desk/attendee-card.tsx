@@ -11,9 +11,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { cn } from "@synan/ui/components";
 import { SignalShape } from "@synan/ui/data";
-import type { DeskRegistration } from "@synan/mock/command";
+import type { DeskConfirmation, DeskRegistration } from "@synan/mock/command";
 import { GUTTER_X, Notice, formatStamp } from "../kit";
 import { BindFlow } from "./bind-flow";
+import { ConfirmIdentityStep } from "./confirm-identity";
 import {
   bandBlock,
   bandView,
@@ -24,7 +25,7 @@ import {
   signalText,
   TIER_LABEL,
 } from "./copy";
-import { desk } from "./desk-api";
+import { desk, deskNow } from "./desk-api";
 import { OutcomePanel, type DeskOutcome } from "./flow-parts";
 import { ReplaceFlow } from "./replace-flow";
 import { ResendFlow } from "./resend-flow";
@@ -60,6 +61,28 @@ export function AttendeeCard({
   const [row, setRow] = useState(initial);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [outcome, setOutcome] = useState<DeskOutcome | null>(null);
+  // D-42: who they are, confirmed at this desk (desk code or photo ID), for 10 minutes.
+  const [confirmation, setConfirmation] = useState<DeskConfirmation | null>(null);
+
+  // A confirmation runs out after 10 minutes: back to the confirm step.
+  useEffect(() => {
+    if (!confirmation) return;
+    const left = Date.parse(confirmation.valid_until) - deskNow();
+    if (left <= 0) {
+      setConfirmation(null);
+      return;
+    }
+    const timer = setTimeout(() => setConfirmation(null), Math.min(left, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [confirmation]);
+
+  // D-42: someone who needs a band is asked for their desk code: their open pass brings it to the
+  // front. Best effort: offline or refused, the clerk simply asks them to open their pass.
+  useEffect(() => {
+    if (readOnly || initial.band_hint || initial.band_lost || bandBlock(initial)) return;
+    track(desk.deskRequest(initial.id)).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial.id]);
 
   // The result row may be a few seconds old: read this registration again on opening.
   useEffect(() => {
@@ -107,6 +130,8 @@ export function AttendeeCard({
   const start = (next: Flow) => {
     setOutcome(null);
     setFlow(next);
+    // D-42: a lost band is replaced only for a confirmed holder: their open pass shows its desk code.
+    if (next === "lost" && !confirmation) track(desk.deskRequest(row.id)).catch(() => undefined);
   };
 
   return (
@@ -173,13 +198,29 @@ export function AttendeeCard({
 
       {/* Each step and the action list draw their own top hairline; only a notice above needs air. */}
       <div className={cn(block && "mt-4")}>
-        {flow === "rebind" || flow === "lost" ? (
-          <ReplaceFlow row={row} disposition={flow === "lost" ? "lost" : "damaged"} disabled={offline} onCancel={() => setFlow(null)} onDone={complete} />
+        {flow === "lost" && !confirmation ? (
+          // D-42: a lost-band replacement binds a band to the pass, so the holder is confirmed first.
+          <ConfirmIdentityStep row={row} autoFocus={focusBand} disabled={offline} onConfirmed={setConfirmation} onCancel={() => setFlow(null)} />
+        ) : flow === "rebind" || flow === "lost" ? (
+          // A damaged band (rebind) needs no confirmation: the old band is in the clerk's hand.
+          <>
+            {flow === "lost" && confirmation ? <ConfirmedLine confirmation={confirmation} timeZone={timeZone} /> : null}
+            <ReplaceFlow row={row} disposition={flow === "lost" ? "lost" : "damaged"} disabled={offline} onCancel={() => setFlow(null)} onDone={complete} />
+          </>
         ) : flow === "resend" ? (
           <ResendFlow row={row} timeZone={timeZone} disabled={offline} onCancel={() => setFlow(null)} onDone={complete} />
         ) : (
           <>
-            {canBind && !outcome ? <BindFlow row={row} eventId={eventId} autoFocus={focusBand} disabled={offline} onDone={complete} /> : null}
+            {canBind && !outcome ? (
+              confirmation ? (
+                <>
+                  <ConfirmedLine confirmation={confirmation} timeZone={timeZone} />
+                  <BindFlow row={row} eventId={eventId} autoFocus={focusBand} disabled={offline} onDone={complete} />
+                </>
+              ) : (
+                <ConfirmIdentityStep row={row} autoFocus={focusBand} disabled={offline} onConfirmed={setConfirmation} />
+              )
+            ) : null}
             <ActionList>
               {canReplace ? (
                 <>
@@ -202,6 +243,21 @@ export function AttendeeCard({
         )}
       </div>
     </article>
+  );
+}
+
+/** D-42: how they were confirmed, above the bind step. */
+function ConfirmedLine({ confirmation, timeZone }: { confirmation: DeskConfirmation; timeZone: string }) {
+  return (
+    <p role="status" className={cn("flex items-center gap-2 pt-5 text-13", GUTTER_X)}>
+      <SignalShape state="ok" className={signalText.ok} />
+      <span>
+        <span className="text-success">{confirmation.method === "code" ? "Confirmed by desk code" : "Photo ID checked"}</span>{" "}
+        <span className="text-muted-foreground">
+          at <Stamp iso={confirmation.confirmed_at} timeZone={timeZone} />. Bind their band within 10 minutes.
+        </span>
+      </span>
+    </p>
   );
 }
 

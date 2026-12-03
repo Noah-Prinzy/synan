@@ -258,6 +258,26 @@ describe("rotating codes", () => {
     expect(createApiBackend("http://api.test").initialCodes()).toBeNull();
   });
 
+  it("keep the desk secret (D-42) for the pass, offline and after every code has run out; never for another person", async () => {
+    signIn();
+    const secret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    server((r) => (r.path === "/me/credential/codes" ? json({ ...codeBatch(NOW, 15, 60, NOW), desk_secret: secret }) : holder(r)));
+    const backend = createApiBackend("http://api.test");
+    expect(backend.deskSecret()).toBeNull();
+    await backend.loadPass();
+    await backend.getCodes();
+    expect(backend.deskSecret()).toBe(secret);
+    // A day later, offline, every code long expired: the desk code still shows.
+    onLine = false;
+    vi.setSystemTime(NOW + 24 * 3_600_000);
+    const later = createApiBackend("http://api.test");
+    expect(later.initialCodes()).toBeNull();
+    expect(later.deskSecret()).toBe(secret);
+    // Another person signed in on this phone never sees it.
+    signIn(OTHER_PERSON);
+    expect(createApiBackend("http://api.test").deskSecret()).toBeNull();
+  });
+
   it("are never another event's: switching passes does not show the first pass's codes", async () => {
     signIn();
     server(holder);

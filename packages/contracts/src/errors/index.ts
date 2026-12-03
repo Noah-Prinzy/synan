@@ -41,6 +41,7 @@ export const ErrorCode = z.enum([
   "OUTSIDE_SHIFT",
   "EVENT_NOT_LIVE",
   "NO_CREDENTIAL",
+  "IDENTITY_NOT_CONFIRMED",
   "NOT_IMPLEMENTED",
   "INTERNAL",
 ]);

@@ -144,7 +144,12 @@ export const EntitlementsUpdated = envelope(
   "entitlements.updated",
   z.object({ event_id: Id, permitted_room_ids: z.array(Id) }),
 );
-export const MeEvent = z.discriminatedUnion("type", [PassStatus, EntitlementsUpdated]);
+/**
+ * D-42: the wristband desk has opened this attendee. The pass brings its desk code to the front
+ * until `expires_at` (a replayed frame past it is ignored).
+ */
+export const DeskRequest = envelope("desk.request", z.object({ event_id: Id, expires_at: IsoDateTime }));
+export const MeEvent = z.discriminatedUnion("type", [PassStatus, EntitlementsUpdated, DeskRequest]);
 export type MeEvent = z.infer<typeof MeEvent>;
 
 /* ---- per-channel full server message unions */
@@ -157,7 +162,7 @@ export const ScansServerMessage = z.discriminatedUnion("type", [...control, Scan
 export type ScansServerMessage = z.infer<typeof ScansServerMessage>;
 export const AlertsServerMessage = z.discriminatedUnion("type", [...control, AlertRaised, AlertUpdated, GateHealthEvent]);
 export type AlertsServerMessage = z.infer<typeof AlertsServerMessage>;
-export const MeServerMessage = z.discriminatedUnion("type", [...control, PassStatus, EntitlementsUpdated]);
+export const MeServerMessage = z.discriminatedUnion("type", [...control, PassStatus, EntitlementsUpdated, DeskRequest]);
 export type MeServerMessage = z.infer<typeof MeServerMessage>;
 
 /** Server message schema per channel path. */

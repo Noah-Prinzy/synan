@@ -25,6 +25,7 @@ import {
 import type { EventSummary } from "../data/events";
 import { fieldClass } from "../components/form-styles";
 import { ConsentRow, describedBy, Field, ProfileFieldList } from "../components/registration-fields";
+import { PhotoIdNotice } from "../components/photo-id";
 
 export type Step = "identity" | "profile" | "confirm";
 
@@ -477,6 +478,9 @@ export default function Register({ step }: { step: Step }) {
                     </p>
                   </div>
                 ) : null}
+
+                {/* Owner's decision with D-42: hard to miss before the pass is sent. */}
+                <PhotoIdNotice compact level={3} />
 
                 <StickyAction className="flex-row-reverse justify-between">
                   <button type="submit" aria-busy={sending || undefined} className={`${primaryButton} ${sending ? "pointer-events-none" : ""}`}>

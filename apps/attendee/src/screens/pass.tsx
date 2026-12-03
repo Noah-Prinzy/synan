@@ -24,6 +24,8 @@ import { formatDay, formatTime } from "../data/format";
 import { useNow } from "../data/live";
 import { codeState, shouldUpgradeForEventDay, type CodeState } from "../offline/codes";
 import { ActionButton, DrawnCheck, buttonClass } from "@synan/ui/components";
+import { PhotoIdLine } from "../components/photo-id";
+import { DeskCodeBlock, DeskCodeSheet, useDeskRequest } from "./desk-code";
 import { useDevicePreference, useWakeLock } from "@synan/ui/mobile";
 
 /** Real API only, and rare: someone signed in with no pass issued. */
@@ -325,8 +327,11 @@ export function PassTicket({
   before,
   after,
   checkedInAt = null,
+  deskRequested = false,
 }: {
   pass: Pass;
+  /** D-42: the wristband desk has just asked for the desk code: the block is marked. */
+  deskRequested?: boolean;
   /** First admission at this event, or null until then: "Checked in at 19:42". */
   checkedInAt?: string | null;
   online?: boolean;
@@ -351,6 +356,8 @@ export function PassTicket({
 
       <div className={codeColumn}>
         {usable ? <QrBlock key={pass.eventId} pass={pass} online={online} /> : <Stopped pass={pass} liveChange={liveChange} />}
+        {/* D-42: always on a usable pass, offline included (derived on the phone). */}
+        {usable ? <DeskCodeBlock highlighted={deskRequested} /> : null}
       </div>
 
       <div className="min-w-0">
@@ -387,6 +394,8 @@ export function PassTicket({
         </dl>
 
         {usable ? <p className="mt-5 max-w-[52ch] text-15 text-muted-foreground">{descriptionFor[pass.band ? "READY" : "NOT YET BOUND"]}</p> : null}
+        {/* Still to collect a wristband at the desk: say to bring photo ID (owner's decision with D-42). */}
+        {usable && !pass.band ? <PhotoIdLine className="mt-4 max-w-[52ch]" /> : null}
 
         {usable ? (
           <div className="mt-6 flex flex-wrap gap-2">
@@ -462,6 +471,8 @@ export default function Pass() {
   const passSwitch =
     choices.length > 1 ? <PassSwitch choices={choices} current={pass?.eventId ?? picked} onSelect={choose} /> : null;
   const showNotice = useCallback((message: string) => setNotice(message), []);
+  // D-42: the wristband desk opened this person: bring the desk code forward (online only).
+  const desk = useDeskRequest(pass?.eventId ?? "", online);
 
   // stream/me: a revocation or hold lands here while the screen is open (P-16).
   const [announcement, setAnnouncement] = useState("");
@@ -510,6 +521,7 @@ export default function Pass() {
             onNotice={showNotice}
             before={passSwitch}
             checkedInAt={choices.find((choice) => choice.eventId === pass.eventId)?.checkedInAt ?? null}
+            deskRequested={desk.request !== null}
             after={
               <>
                 <p role="status" className="mt-3 min-h-5 text-15 text-muted-foreground">
@@ -525,6 +537,7 @@ export default function Pass() {
           />
         </div>
       </div>
+      {desk.request && usable ? <DeskCodeSheet onClose={desk.dismiss} /> : null}
     </PageShell>
   );
 }

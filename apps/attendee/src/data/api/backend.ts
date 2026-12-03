@@ -81,6 +81,7 @@ export function createApiBackend(baseUrl: string): Backend {
       const kept = mine<PortalCodeBatch>(CODES_KEY);
       return kept && pass && kept.eventId === pass.eventId ? kept.value : null;
     },
+    deskWatchers: new Set(),
     forgetPerson() {
       pass = null;
       passes.clear();
@@ -205,6 +206,13 @@ export function createApiBackend(baseUrl: string): Backend {
     },
     emailPassCopy: async () => (await remote()).emailPassCopy(),
     reportLostBand: async () => (await remote()).reportLostBand(),
+    // The secret stays usable after the codes run out: the desk code needs no fresh batch (D-42).
+    deskSecret: () => state.keptCodes()?.desk_secret ?? null,
+    watchDesk(onRequest) {
+      state.deskWatchers.add(onRequest);
+      // The live feed opens with the pass watcher (the pass screen holds both).
+      return () => state.deskWatchers.delete(onRequest);
+    },
     watchPass(onState) {
       let stop: (() => void) | null = null;
       let cancelled = false;

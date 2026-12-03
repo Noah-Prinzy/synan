@@ -8,7 +8,7 @@ import type { Credential, MyCredential, PortalCodeBatch } from "@synan/contracts
 import { API_BRAND } from "../brand.js";
 import type { Config } from "../config.js";
 import type { Clock } from "../lib/clock.js";
-import { randomToken, sha256b64url } from "../lib/crypto.js";
+import { newDeskSecret, randomToken, sha256b64url } from "../lib/crypto.js";
 import type { MailService } from "./mail.js";
 import type { CredentialStates } from "./credential-state.js";
 import { NOTE, type NotificationService } from "./notifications.js";
@@ -19,6 +19,10 @@ import { currentOf, eventRef } from "./event-ref.js";
 import type { AuthContext } from "./principal.js";
 import { portalBatchCount, type QrService } from "./qr.js";
 import { nfcIdentifier } from "./scan-service.js";
+
+/** The "Bring photo ID" notice in the pass email (owner decision with D-42). Nothing about the ID is stored. */
+export const PHOTO_ID_NOTICE =
+  "Bring photo ID. At the wristband desk you may be asked for an ID with your name and photo: a national ID, passport, driving licence, or a student or work ID. The name must match your registration.";
 
 export function credentialRef(): string {
   return createHash("sha256").update(randomBytes(32)).digest().subarray(0, 16).toString("base64url");
@@ -192,7 +196,10 @@ export class CredentialService {
     const event = await this.repos.events.byId(reg.event_id);
     const count = portalBatchCount(now, { codeTtlS: this.config.qrCodeTtlS, baseCount: this.config.qrBatchSize, eventDayHours: this.config.qrEventDayHours }, event);
     const { kid, codes } = await this.qr.portalBatch(cred.token_hash, now, count);
-    return { kid, codes, rotate_every_s: this.config.qrCodeTtlS, server_time: new Date(now).toISOString() };
+    // The desk secret (D-42) rides with the codes, so the phone keeps both together and shows the
+    // desk code offline. Made on the first load; a replaced pass is a new credential, so a new secret.
+    const deskSecret = await this.repos.credentials.ensureDeskSecret(cred.id, newDeskSecret());
+    return { kid, codes, rotate_every_s: this.config.qrCodeTtlS, server_time: new Date(now).toISOString(), desk_secret: deskSecret };
   }
 
   /**
@@ -235,7 +242,10 @@ export class CredentialService {
             to: attendee.email,
             tag: "pass.email_qr",
             subject: API_BRAND.mail.passSubject(event.title),
-            text: `Show this code at the entrance to collect your wristband. It works once.\n\nQR: ${code}\n\nYour pass in the app keeps working after this code is used.`,
+            text:
+              `Show this code at the entrance to collect your wristband. It works once.\n\nQR: ${code}\n\n` +
+              `Your pass in the app keeps working after this code is used.\n\n${PHOTO_ID_NOTICE}\n\n` +
+              "At the wristband desk you may also be asked for the four-digit desk code shown on your pass in the app.",
           },
           s,
         );

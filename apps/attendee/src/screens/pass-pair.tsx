@@ -22,7 +22,7 @@ const nfcSupported = typeof window !== "undefined" && "NDEFReader" in window;
 
 /**
  * A5 · Bind wristband, in the approved layout (2026-12-02): two ways, two panels, nothing else.
- * Tap the band to the phone (Web NFC, Android Chrome), or type the desk code. Using the desk code
+ * Tap the band to the phone (Web NFC, Android Chrome), or type the bind code. Using the bind code
  * stops a tap reading in progress, so a stray band read never binds behind it.
  */
 export default function PassPair() {
@@ -198,12 +198,12 @@ export default function PassPair() {
                         NFC permission was refused
                       </p>
                       <p className="mt-1 text-15 text-muted-foreground">
-                        Allow NFC for this site in Chrome's site settings and try again, or use the desk code below.
+                        Allow NFC for this site in Chrome's site settings and try again, or use the bind code below.
                       </p>
                     </div>
                   ) : tapFailed ? (
                     <p role="alert" className="mt-4 text-15 text-muted-foreground">
-                      This phone couldn't start reading. Use the desk code below.
+                      This phone couldn't start reading. Use the bind code below.
                     </p>
                   ) : null}
                   {state === "listening" ? (
@@ -218,14 +218,14 @@ export default function PassPair() {
                 </>
               ) : (
                 <p className="mt-1 text-15 text-muted-foreground">
-                  This phone or browser can't read wristbands (it needs Chrome on an Android phone with NFC). Use the desk code below.
+                  This phone or browser can't read wristbands (it needs Chrome on an Android phone with NFC). Use the bind code below.
                 </p>
               )}
             </section>
 
             <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="code-title">
               <h2 id="code-title" className="text-21 font-medium">
-                Or type the desk code
+                Or type the bind code
               </h2>
               <p className="mt-1 text-15 text-muted-foreground">The help desk gives you a 6-character code with your band.</p>
               {import.meta.env.DEV && devCodeHint ? (
@@ -236,7 +236,7 @@ export default function PassPair() {
 
               <form noValidate onSubmit={handleSubmit} className="mt-5">
                 <label htmlFor="code" className="text-15 font-medium">
-                  Desk code
+                  Bind code
                 </label>
                 <input
                   id="code"

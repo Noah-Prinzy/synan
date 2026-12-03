@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Notification, TokenPair } from "@synan/contracts/rest";
-import { addAttendee, band, devEmail, errCode, postScans, scan, startHarness, type Harness } from "./helpers.js";
+import { addAttendee, band, devEmail, errCode, postScans, scan, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 let h: Harness;
 beforeAll(async () => {
@@ -43,6 +43,7 @@ describe("notifications", () => {
       zone_presence_consent_at: null, checked_in_at: null, created_at: new Date(h.clock.now()),
     });
     await h.app.ctx.credentials.issueForRegistration(fresh.registrationId);
+    await deskIdChecked(h, await org(), fresh.registrationId); // D-42
     const bound = await h.call("POST", "/carriers/bind", { token: await org(), body: { registration_id: fresh.registrationId, identifier: h.seed.stockUid } });
     expect(bound.status).toBe(200);
     const freshMe = await signIn((await h.app.ctx.repos.attendees.byId(fresh.id))!.email!);

@@ -11,7 +11,7 @@ import { endpoints, type EndpointDef, type TokenPair } from "@synan/contracts/re
 import type { Role } from "@synan/contracts/enums";
 import { hashPassword, newTotpSecret, totp } from "../src/lib/crypto.js";
 import { authoriseChannel } from "../src/realtime/ws-server.js";
-import { addAttendee, devEmail, errCode, mfaCode, startHarness, type Harness } from "./helpers.js";
+import { addAttendee, devEmail, errCode, mfaCode, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 let h: Harness;
 const users: Record<"supervisor" | "desk_clerk", { id: string; email: string; secret: string; token: string }> = {} as never;
@@ -109,6 +109,7 @@ describe("D-23 · desk clerk", () => {
     await h.app.ctx.repos.attendees.insert({ id, user_id: null, email: devEmail(`desk-${id}`), full_name: "Desk Person", profile_jsonb: {} });
     await h.app.ctx.repos.fixtures.registration({ id: registrationId, event_id: h.seed.eventId, attendee_id: id, tier: "ORDINARY", state: "confirmed", zone_presence_consent_at: null, checked_in_at: null, created_at: new Date(h.clock.now()) });
     const cred = await h.app.ctx.credentials.issueForRegistration(registrationId);
+    await deskIdChecked(h, d, registrationId); // D-42
     const bound = await h.call<{ state: string }>("POST", "/carriers/bind", { token: d, body: { registration_id: registrationId, identifier: h.seed.stockUid } });
     expect(bound.status).toBe(200);
     expect(errCode((await h.call("POST", `/credentials/${cred.id}/resend`, { token: d })).body)).toBe("MFA_REQUIRED");

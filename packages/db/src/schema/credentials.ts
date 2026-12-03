@@ -55,6 +55,31 @@ export const credentials = pgTable(
 );
 
 /**
+ * The desk secret of one credential (D-42): 32 random bytes the holder's phone derives the
+ * four-digit desk code from. One row per credential, keyed by the credential's id; created the
+ * first time the holder's phone loads its codes online. A replaced credential's row stays with it
+ * (and dies with it), so a re-issued pass gets a new secret. Encrypted by src/crypto (envelope
+ * `ev1.…`, bound to this row), like the MFA secrets; never logged.
+ */
+export const credential_desk_secrets = pgTable(
+  "credential_desk_secrets",
+  {
+    /** The credential's id. */
+    id: uuid("id")
+      .primaryKey()
+      .references(() => credentials.id, { onDelete: "cascade" }),
+    secret_enc: text("secret_enc").notNull(),
+    created_at: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "credential_desk_secrets_encrypted",
+      sql`${t.secret_enc} ~ '^ev1\\.[A-Za-z0-9_-]{1,32}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$'`,
+    ),
+  ],
+);
+
+/**
  * A physical or digital carrier pointing at a credential. Stock wristbands have no credential yet.
  *
  * `identifier` is always base64url SHA-256 (43 characters), never a raw value:

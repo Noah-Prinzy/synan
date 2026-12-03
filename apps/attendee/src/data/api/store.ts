@@ -53,6 +53,8 @@ export interface CoreState {
   keepCodes(batch: PortalCodeBatch, offsetMs: number, eventId: string): void;
   /** The codes kept for the pass shown now (another event's codes never are). */
   keptCodes(): PortalCodeBatch | null;
+  /** D-42: listeners for the desk asking this pass for its desk code. */
+  readonly deskWatchers: Set<(request: { eventId: string; expiresAt: string }) => void>;
   /** Sign-out, or the server ended the session: nothing of this person stays on the device. */
   forgetPerson(): void;
   bump(): void;

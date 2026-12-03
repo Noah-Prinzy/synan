@@ -137,7 +137,8 @@ Admin only. — Axel
 
 The pass now works with no connection, from the codes already on the phone: up to 4 hours during
 an event, 15 minutes otherwise (D-41). Registering ends with a prompt to save the pass (home screen, or a picture that holds no
-code). Waiting on the owner: whether the saved picture should carry the emailed single-use code (a
+code). At the wristband desk the attendee reads out a four-digit desk code from their pass, or the clerk checks
+photo ID, before a band is bound (D-42). Waiting on the owner: whether the saved picture should carry the emailed single-use code (a
 server change). `docs/05-design-system.md`
 and `docs/06-screens.md` describe the design as built. — Axel
 

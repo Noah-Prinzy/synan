@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AllowlistPayload, type ScanBatchResponse, type SignedAllowlist, type TokenPair } from "@synan/contracts/rest";
 import { nfcIdentifier } from "../src/domain/scan-service.js";
-import { addAttendee, band, mfaCode, postScans, scan, startHarness, type Harness } from "./helpers.js";
+import { addAttendee, band, mfaCode, postScans, scan, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 let h: Harness;
 let stepped: string;
@@ -61,6 +61,7 @@ describe("online and offline verdicts agree", () => {
     const a = await addAttendee(h, "ORDINARY");
     const old = (await h.app.ctx.repos.carriers.forCredential(a.credentialId)).find((c) => c.kind === "nfc")!;
     const fresh = await stockBand();
+    await deskIdChecked(h, stepped, a.registrationId); // D-42
     const r = await h.call<{ state: string; credential_id: string }>("POST", `/carriers/${old.id}/rebind`, { token: stepped, body: { identifier: fresh, reason: "lost at lunch", disposition: "lost" } });
     expect(r.status).toBe(200);
     expect(r.body.state).toBe("bound");

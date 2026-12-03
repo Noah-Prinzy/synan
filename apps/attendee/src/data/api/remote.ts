@@ -285,6 +285,13 @@ export function createRemote(state: CoreState) {
       wsBase: state.origin.replace(/^http/, "ws"),
       ticket: () => client.call(authEndpoints.wsTicket, { body: { channel: "/stream/me", event_id: state.pass()?.eventId } }),
       onEvent: (event) => {
+        if (event.type === "desk.request") {
+          // D-42: the desk opened this person; the pass brings its desk code forward. Nothing to re-read.
+          if (event.data.event_id === state.pass()?.eventId) {
+            for (const watcher of state.deskWatchers) watcher({ eventId: event.data.event_id, expiresAt: event.data.expires_at });
+          }
+          return;
+        }
         if (event.type === "pass.status") {
           const current = state.pass();
           if (current && event.data.event_id === current.eventId) {

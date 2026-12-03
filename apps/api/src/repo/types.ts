@@ -610,6 +610,13 @@ export interface CredentialsRepo {
   page(opts: { registrationIds?: readonly string[]; state?: CredentialState; after?: string; limit: number }): Promise<CredentialRow[]>;
   /** Every credential (any state) of these registrations. */
   forRegistrations(registrationIds: readonly string[]): Promise<CredentialRow[]>;
+  /** The credential's desk secret (D-42), decrypted; null when none was made yet. */
+  deskSecret(credentialId: string): Promise<string | null>;
+  /**
+   * Keeps `fresh` as the credential's desk secret unless it already has one, and answers the one
+   * kept (so two first loads at once agree). SQL: credential_desk_secrets, encrypted (0040).
+   */
+  ensureDeskSecret(credentialId: string, fresh: string): Promise<string>;
 }
 export interface CarriersRepo {
   byIdentifier(kind: CarrierKind, identifier: string): Promise<CarrierRow | null>;
@@ -711,7 +718,19 @@ export interface AuditRepo {
    * Entries with one of `actions`, newest first (by id), at most `limit`; narrowed to `targets` and to
    * one actor and a start time when given (an empty `targets` returns nothing).
    */
-  find(q: { actions: readonly string[]; targets?: readonly string[]; actorId?: string; since?: Date; limit: number }): Promise<AuditRow[]>;
+  find(q: {
+    actions: readonly string[];
+    targets?: readonly string[];
+    actorId?: string;
+    since?: Date;
+    /**
+     * Only entries from the last `ms`, measured on the clock that stamped them: on PostgreSQL the
+     * database's (`at >= now() - ms`, the audit trigger sets `at`); in memory `now - ms`, where
+     * entries carry the caller's time. Use it for time windows read back from the log (D-42).
+     */
+    within?: { ms: number; now: Date };
+    limit: number;
+  }): Promise<AuditRow[]>;
   /** Index of the first broken entry, or -1 when the chain is intact. */
   verify(): Promise<number>;
   /**

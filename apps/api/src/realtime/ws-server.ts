@@ -128,6 +128,9 @@ export function createHubs(app: AppContext) {
       () => undefined,
     );
   });
+  // D-42: the wristband desk opened this attendee; their pass brings the desk code forward.
+  app.credentials.events.on("desk", (s: { event_id: string; attendee_id: string; expires_at: string }) =>
+    me.publish("desk.request", { event_id: s.event_id, expires_at: s.expires_at }, { event_id: s.event_id, attendee_id: s.attendee_id }));
   // gate.health frames: polled while anyone follows /stream/alerts (gate-health-feed.ts).
   const gateFeed = startGateHealthFeed(app, alerts);
   return { scans, alerts, me, gateFeed };

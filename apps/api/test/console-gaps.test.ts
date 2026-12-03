@@ -14,7 +14,7 @@ import { nfcIdentifier } from "../src/domain/scan-service.js";
 import { loggablePath } from "../src/app.js";
 import { startGateHealthFeed } from "../src/realtime/gate-health-feed.js";
 import { ChannelHub } from "../src/realtime/channel-hub.js";
-import { addAttendee, band, devEmail, errCode, mfaCode, postScans, scan, startHarness, type Harness } from "./helpers.js";
+import { addAttendee, band, devEmail, errCode, mfaCode, postScans, scan, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 let h: Harness;
 let admin: string;
@@ -94,6 +94,9 @@ describe("2 · a lost band reaches the desk", () => {
     const clerk = await stepUp(people.clerk);
     const fresh = await stockBand();
     const body = { identifier: fresh, reason: "lost at the bar", disposition: "lost" };
+    // D-42: a lost-band replacement binds a band, so the holder is confirmed first.
+    expect(errCode((await h.call("POST", `/carriers/${row.carrier_id}/rebind`, { token: clerk, body })).body)).toBe("IDENTITY_NOT_CONFIRMED");
+    await deskIdChecked(h, clerk, p.registrationId);
     const first = await h.call<{ id: string; state: string; credential_id: string }>("POST", `/carriers/${row.carrier_id}/rebind`, { token: clerk, body });
     expect(first.status).toBe(200);
     expect(first.body).toMatchObject({ state: "bound", credential_id: p.credentialId }); // the pass is kept
@@ -111,6 +114,7 @@ describe("2 · a lost band reaches the desk", () => {
     const plain = await stockBand();
     const q2 = await addAttendee(h, "ORDINARY");
     for (const c of await h.app.ctx.repos.carriers.forCredential(q2.credentialId)) if (c.kind === "nfc") await h.app.ctx.repos.carriers.update(c.id, { state: "retired" });
+    await deskIdChecked(h, people.clerk.token, q2.registrationId); // D-42
     expect((await h.call("POST", "/carriers/bind", { token: people.clerk.token, body: { registration_id: q2.registrationId, identifier: plain } })).status).toBe(200);
     const inv2 = await h.call<{ today: { bound: number; replaced: number } }>("GET", `/credentials/inventory?event_id=${h.seed.eventId}`, { token: people.clerk.token });
     expect(inv2.body.today).toMatchObject({ bound: 1, replaced: 1 });

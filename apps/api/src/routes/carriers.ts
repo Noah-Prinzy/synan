@@ -8,6 +8,8 @@
  *   outside that scope answers 404, so a registration id from elsewhere reveals nothing.
  * - Desk codes: six characters from a 32-symbol alphabet, single use, 10 minutes, stored hashed;
  *   wrong guesses are limited per attendee.
+ * - Desk confirmation (D-42, domain/desk-confirm.ts): a desk bind needs the holder confirmed in the
+ *   last 10 minutes, by the four-digit desk code on their phone or a photo ID the clerk checked.
  */
 import { describeError } from "@synan/db";
 import type { Express } from "express";
@@ -18,6 +20,7 @@ import type { AppContext } from "../app.js";
 import { carrierDto, credentialRef, hint } from "../domain/credential-service.js";
 import { currentAssignments, currentCheckpoints, deskEventIds, mayWorkDeskFor } from "../domain/scope.js";
 import { nfcIdentifier } from "../domain/scan-service.js";
+import { deskConfirmFor } from "../domain/desk-confirm.js";
 import { mount } from "../http/route.js";
 import { NOTE } from "../domain/notifications.js";
 import type { BindStatus, CredentialRow } from "../repo/types.js";
@@ -133,6 +136,8 @@ export function carrierRoutes(x: Express, app: AppContext) {
     if (reg.state !== "confirmed") throw new ContractError("CONFLICT", "The registration is not confirmed.");
     const cred = await app.repos.credentials.forRegistration(reg.id);
     if (!cred) throw new ContractError("NO_CREDENTIAL");
+    // D-42: the holder was confirmed at a desk (desk code, or photo ID checked) in the last 10 minutes.
+    await deskConfirmFor(app).requireRecent(cred.id);
     await app.repos.carriers.noteHints([body.identifier]);
     const r = await app.repos.carriers.bind({ identifier: nfcIdentifier(body.identifier), credentialId: cred.id, actorId: ctx!.sub, now: now() });
     if (r.status !== "bound") throw bindError(r.status, "body.identifier");
@@ -163,6 +168,8 @@ export function carrierRoutes(x: Express, app: AppContext) {
         if (live.identifier === newIdentifier) return carrierDto(live);
         throw bindError("credential_has_carrier", "body.identifier");
       }
+      // D-42: "I lost my band" binds a band to the pass, so the holder is confirmed first, as for a bind.
+      await deskConfirmFor(app).requireRecent(current.id);
       const r = await app.repos.carriers.bind({ identifier: newIdentifier, credentialId: current.id, actorId: ctx!.sub, now: now() });
       if (r.status !== "bound") throw bindError(r.status, "body.identifier");
       await audit(ctx!.sub, "carrier.replace_lost", `credential:${current.id}`, { reason: body.reason, old_carrier_id: old.id, new_carrier_id: r.carrier_id, already_lost: true });
@@ -170,6 +177,8 @@ export function carrierRoutes(x: Express, app: AppContext) {
       return carrierDto((await app.repos.carriers.forCredential(current.id)).find((c) => c.id === r.carrier_id)!);
     }
     if (body.disposition === "damaged") {
+      // Not gated by the desk confirmation (D-42): the old band is in the clerk's hand, still bound to
+      // this pass, and stays the proof; the pass is kept. 03 §2 says so.
       const r = await app.repos.carriers.rebind({ credentialId: cred.id, newIdentifier, disposition: "retired", actorId: ctx!.sub, now: now() });
       if (r.status !== "rebound") throw bindError(r.status, "body.identifier");
       await audit(ctx!.sub, "carrier.replace_damaged", `credential:${cred.id}`, { reason: body.reason, old_carrier_id: r.old_carrier_id, new_carrier_id: r.new_carrier_id });
@@ -177,6 +186,9 @@ export function carrierRoutes(x: Express, app: AppContext) {
       return carrierDto((await app.repos.carriers.forCredential(cred.id)).find((c) => c.id === r.new_carrier_id)!);
     }
     // Lost band (01 §5.3): band lost, credential replaced, a new credential issued, the new band bound — one step.
+    // D-42: only for a holder confirmed at a desk in the last 10 minutes, on the pass being replaced
+    // (the confirmation is made before the replacement issues the new one).
+    await deskConfirmFor(app).requireRecent(cred.id);
     const r = await app.repos.carriers.replaceLost({ lostIdentifier: old.identifier, newIdentifier, newCredentialRef: credentialRef(), actorId: ctx!.sub, now: now() });
     if (r.status !== "replaced") throw bindError(r.status, "body.identifier");
     await audit(ctx!.sub, "carrier.replace_lost", `credential:${r.old_credential_id}`, {
@@ -192,6 +204,12 @@ export function carrierRoutes(x: Express, app: AppContext) {
     app.scans.forgetProjections();
     return carrierDto((await app.repos.carriers.forCredential(fresh.id)).find((c) => c.id === r.new_carrier_id)!);
   });
+
+  // D-42: the desk opened this attendee; their open pass brings the desk code forward.
+  mount(x, app, endpoints.deskRequest, async ({ params, ctx }) => deskConfirmFor(app).request(ctx!, params.id));
+
+  // D-42: confirm the holder by their desk code, or (no code) by a photo ID the clerk checked.
+  mount(x, app, endpoints.confirmIdentity, async ({ params, body, ctx }) => deskConfirmFor(app).confirm(ctx!, params.id, body));
 
   mount(x, app, endpoints.deskCode, async ({ body, ctx }) => {
     await app.repos.carriers.noteHints([body.identifier]);

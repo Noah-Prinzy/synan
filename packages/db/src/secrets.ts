@@ -3,6 +3,7 @@
  *   pii_vault.attendees.email, .full_name, .phone, .profile_jsonb (+ email_hash blind index)
  *   users.mfa_secret_enc
  *   signing_keys.private_key_enc
+ *   credential_desk_secrets.secret_enc (D-42)
  *
  * Identity helpers set the vault scope themselves. Reads need a vault-capable connection
  * (`databases.vault`); creating an attendee also works on the general connection (write-only).
@@ -291,7 +292,18 @@ const TARGETS: Target[] = [
   { name: "email_outbox.to_enc", table: "email_outbox", column: "to_enc", jsonb: false, vault: false },
   { name: "email_outbox.content_enc", table: "email_outbox", column: "content_enc", jsonb: false, vault: false },
   { name: "registrations.answers_enc", table: "registrations", column: "answers_enc", jsonb: false, vault: false },
+  { name: "credential_desk_secrets.secret_enc", table: "credential_desk_secrets", column: "secret_enc", jsonb: false, vault: false },
 ];
+
+/** Encrypt a credential's desk secret (D-42) bound to (credential_desk_secrets, secret_enc, credentialId). */
+export function encryptDeskSecret(cipher: Cipher, credentialId: string, secret: string): string {
+  return cipher.encrypt(secret, ctx("credential_desk_secrets", "secret_enc", credentialId));
+}
+
+/** Decrypt a credential's desk secret (D-42). */
+export function decryptDeskSecret(cipher: Cipher, credentialId: string, secretEnc: string): string {
+  return cipher.decrypt(secretEnc, ctx("credential_desk_secrets", "secret_enc", credentialId));
+}
 
 /** Encrypt per-registration custom answers bound to (registrations, answers_enc, registrationId). */
 export function encryptRegistrationAnswers(cipher: Cipher, registrationId: string, answers: Record<string, unknown> | undefined | null): string | null {

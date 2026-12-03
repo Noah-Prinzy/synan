@@ -1,7 +1,7 @@
 export * from "./types";
 export { MockClock, type Clock } from "./clock";
 export { createRng, hashString, idFor, uuidFrom } from "./random";
-export { CODE_TTL_S, CODES_AHEAD, codeBatch, codeFor, currentCode } from "./codes";
+export { CODE_TTL_S, CODES_AHEAD, codeBatch, codeFor, currentCode, mockDeskSecret } from "./codes";
 export { DEMO_NOW } from "./fixtures/portal";
 export { DEMO_DESK_CODES, DEMO_EVENT_SLUG, DEMO_HOLDER } from "./fixtures/attendee";
 export {

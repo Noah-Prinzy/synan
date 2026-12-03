@@ -28,6 +28,7 @@ import {
   carriers,
   checkpoints,
   credentials,
+  credential_desk_secrets,
   ephemeral_ids,
   event_rooms,
   events,
@@ -90,6 +91,8 @@ import {
   countUnusedMfaRecoveryCodes,
   encryptRegistrationAnswers,
   decryptRegistrationAnswers,
+  encryptDeskSecret,
+  decryptDeskSecret,
   searchAttendeesDecrypted,
   enqueueWebhookEvent,
   claimWebhookDeliveries,
@@ -1132,6 +1135,17 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
         if (!rows[0]) throw new Error(`credential ${id} not found`);
         return toCredential(rows[0]);
       },
+      async deskSecret(id) {
+        const row = one(await db.select().from(credential_desk_secrets).where(eq(credential_desk_secrets.id, id)).limit(1));
+        return row ? decryptDeskSecret(cipher, id, row.secret_enc) : null;
+      },
+      async ensureDeskSecret(id, fresh) {
+        // First writer wins; everyone reads back the one kept.
+        await db.insert(credential_desk_secrets).values({ id, secret_enc: encryptDeskSecret(cipher, id, fresh) }).onConflictDoNothing();
+        const row = one(await db.select().from(credential_desk_secrets).where(eq(credential_desk_secrets.id, id)).limit(1));
+        if (!row) throw new Error(`credential ${id} not found`);
+        return decryptDeskSecret(cipher, id, row.secret_enc);
+      },
     },
 
     carriers: {
@@ -1381,12 +1395,14 @@ export function createDrizzleRepos(conn: DrizzleConnections, opts: DrizzleReposO
       async all() {
         return (await db.select().from(audit_log).orderBy(asc(audit_log.id))).map(toAudit);
       },
-      async find({ actions, targets, actorId, since, limit }) {
+      async find({ actions, targets, actorId, since, within, limit }) {
         if (actions.length === 0 || (targets && targets.length === 0)) return [];
         const conds = [inArray(audit_log.action, [...actions])];
         if (targets) conds.push(inArray(audit_log.target, [...targets]));
         if (actorId) conds.push(eq(audit_log.actor_id, actorId));
         if (since) conds.push(gte(audit_log.at, since));
+        // The trigger stamps `at` with the database's clock: a window is measured on that clock too.
+        if (within) conds.push(sql`${audit_log.at} >= now() - make_interval(secs => ${within.ms / 1000})`);
         // Narrowed to targets (a desk's bands, one alert): read them through audit_log_target_idx and sort
         // what matched. Ordering by the bare id lets the planner walk the primary key backwards and filter,
         // which reads the whole log when the targets have few or only old entries (measured: 300k entries,

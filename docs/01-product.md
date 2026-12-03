@@ -259,7 +259,10 @@ handed over to its person (§11.3), so codes already fetched or sent stop workin
 ### 5.3 Wristband provisioning (P-10)
 
 1. Band identifiers arrive as a bulk import (a CSV of manufacturing serials). Bands enter `stock`.
-2. At the desk, staff scan a band and select a registration. The band is `assigned`.
+2. At the desk, staff find the registration (a scanned pass or a search) and **confirm the person
+   is its holder** before any band is bound (D-42): the attendee reads out the four-digit **desk
+   code** on their pass, or, with no code, the clerk checks a photo ID against the registered name
+   and says so. Then staff scan a band. The band is `assigned`.
 3. The write is confirmed and verified. The band is `bound`, then `active` on first use.
 4. **Lost band:** mark it `lost`, revoke the credential, issue a replacement, bind a new band to the
    same registration. The audit log records all four steps.
@@ -268,7 +271,30 @@ The band identifier is never the credential. It is a carrier that points at one.
 credential: cancelling or transferring a pass retires its band (§11.4).
 
 An attendee with an Android phone can also bind a band themselves by tapping it, or by entering a
-six-character code from the desk clerk ([06 §1](06-screens.md), screen A5).
+six-character bind code from the desk clerk ([06 §1](06-screens.md), screen A5).
+
+**Identity at the desk (D-42).** A pass's QR, a screenshot of it or a forwarded copy only names a
+registration; it does not show that its holder is standing at the desk. So the desk confirms
+identity before it binds a band:
+
+- **The desk code.** Every pass shows a four-digit code that changes every 30 seconds. The phone
+  works it out from a secret the server gives it with the pass's codes, so it shows with no
+  signal. When the desk opens someone, their open pass (online) brings the code to the front:
+  "The desk is setting up your wristband. Read this code to the clerk." The clerk types it in;
+  the server accepts the current code or the one either side of it.
+- **Wrong codes.** Five wrong codes for one pass lock code entry for that pass for 15 minutes,
+  and ten in a day lock it until the holder is confirmed by photo ID or the day has passed; the
+  photo-ID way always works.
+- **Photo ID instead.** No code (a flat phone, a pass not yet opened online): the clerk checks an
+  ID with the person's name and photo (a national ID, passport, driving licence, or a student or
+  work ID; the name must match the registration) and confirms "I checked their photo ID". Nothing
+  about the ID is stored. Attendees are told to bring one when they register, on "You're in.", in
+  the pass email and on the pass.
+- **Ten minutes.** A confirmation lets a desk bind a band for that pass, or replace a lost one,
+  for ten minutes; the server refuses either without one. Swapping a damaged band, with the old
+  band in hand, needs none. Both ways are written to the audit log (who, when, which way).
+- **Unchanged:** binding a band on the attendee's own phone (A5) needs no desk confirmation, and a
+  desk confirmation is not a check-in: check-in stays the first admitted entry scan.
 
 ### 5.4 Contacts, sign-in and pass delivery (P-11)
 

@@ -112,6 +112,30 @@ export const DeskCodeRequest = z.object({ identifier: z.string().regex(/^[0-9A-F
 export const DeskCode = z.object({ code: z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/), expires_at: IsoDateTime });
 export type DeskCode = z.infer<typeof DeskCode>;
 
+/**
+ * Desk confirmation (D-42, 01 §5.3): before a band is bound at the desk, the clerk confirms the
+ * person is the pass holder — by the four-digit desk code on their phone, or, without one, by
+ * having checked a photo ID. Either way it is audited; a bind needs one within the last 10 minutes.
+ */
+export const ConfirmIdentityRequest = z.discriminatedUnion("method", [
+  /** The code the attendee reads from their pass (current 30-second step, or one either side). */
+  z.object({ method: z.literal("code"), code: z.string().regex(/^\d{4}$/) }),
+  /** No code: the clerk checked a photo ID against the registered name. Nothing about the ID is stored. */
+  z.object({ method: z.literal("id_checked") }),
+]);
+export type ConfirmIdentityRequest = z.infer<typeof ConfirmIdentityRequest>;
+export const IdentityConfirmation = z.object({
+  registration_id: Id,
+  method: z.enum(["code", "id_checked"]),
+  confirmed_at: IsoDateTime,
+  /** A band can be bound for this registration at the desk until then (10 minutes). */
+  valid_until: IsoDateTime,
+});
+export type IdentityConfirmation = z.infer<typeof IdentityConfirmation>;
+/** The attendee's phone was asked to bring the desk code forward (when it is online and the pass open). */
+export const DeskRequestResult = z.object({ requested: z.literal(true), expires_at: IsoDateTime });
+export type DeskRequestResult = z.infer<typeof DeskRequestResult>;
+
 export const credentialEndpoints = {
   listCredentials: endpoint({ method: "GET", path: "/credentials", access: SUPERVISE, query: CredentialQuery, response: pageOf(Credential) }),
   /** Desk clerks (D-23): stock counts, and an event's only for an event of their current desk assignment. */
@@ -121,8 +145,20 @@ export const credentialEndpoints = {
   revoke: endpoint({ method: "POST", path: "/credentials/:id/revoke", access: SUPERVISE, audited: true, params: IdParam, body: RevokeRequest, response: Credential }),
   clearReview: endpoint({ method: "POST", path: "/credentials/:id/clear-review", access: SUPERVISE, audited: true, params: IdParam, body: ClearReviewRequest, response: Credential }),
   importCarriers: endpoint({ method: "POST", path: "/carriers/import", access: OPERATORS, audited: true, body: CarrierImport, response: CarrierImportResult }),
+  /** D-42: refused with IDENTITY_NOT_CONFIRMED unless the holder was confirmed at a desk within the last 10 minutes. */
   bindCarrier: endpoint({ method: "POST", path: "/carriers/bind", access: ["admin", "organiser", "security_staff", "desk_clerk"], audited: true, body: BindRequest, response: Carrier }),
   rebindCarrier: endpoint({ method: "POST", path: "/carriers/:id/rebind", access: DESK, mfa: true, audited: true, params: IdParam, body: RebindRequest, response: Carrier }),
+  /**
+   * D-42: tell the attendee's phone the desk has opened them (live, over /stream/me). Desk roles
+   * only, scoped like a bind; rate-limited per clerk and registration. Audited.
+   */
+  deskRequest: endpoint({ method: "POST", path: "/registrations/:id/desk-request", access: ["admin", "organiser", "security_staff", "desk_clerk"], audited: true, params: IdParam, response: DeskRequestResult }),
+  /**
+   * D-42: confirm the person at the desk holds the pass. `code`: wrong codes answer
+   * VALIDATION_FAILED (`body.code`); five wrong per pass lock code entry for 15 minutes
+   * (RATE_LIMITED), after which only `id_checked` works. Both are audited.
+   */
+  confirmIdentity: endpoint({ method: "POST", path: "/registrations/:id/confirm-identity", access: ["admin", "organiser", "security_staff", "desk_clerk"], audited: true, params: IdParam, body: ConfirmIdentityRequest, response: IdentityConfirmation }),
   /** Not in 02 §5: issues the desk code used by POST /me/credential/bind `via: desk_code`. Proposed addition. */
   deskCode: endpoint({ method: "POST", path: "/carriers/desk-code", access: ["admin", "organiser", "security_staff", "desk_clerk"], audited: true, body: DeskCodeRequest, response: DeskCode, status: 201 }),
 } as const;

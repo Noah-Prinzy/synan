@@ -191,6 +191,16 @@ export function scan(
   };
 }
 
+/**
+ * D-42: confirm the holder at the desk (photo ID checked) so the next desk bind of this
+ * registration is allowed. Expects success.
+ */
+export async function deskIdChecked(h: Harness, token: string, registrationId: string) {
+  const r = await h.call("POST", `/registrations/${registrationId}/confirm-identity`, { token, body: { method: "id_checked" } });
+  if (r.status !== 200) throw new Error(`confirm-identity answered ${r.status}: ${JSON.stringify(r.body)}`);
+  return r.body;
+}
+
 export const band = (uid: string): Presented => ({ medium: "nfc", uid });
 export const qr = (data: string): Presented => ({ medium: "qr", data });
 

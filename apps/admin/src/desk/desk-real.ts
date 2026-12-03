@@ -10,6 +10,8 @@
  *   rebind         POST /carriers/:id/rebind          (second factor: the console's prompt asks)
  *   resend         POST /credentials/:id/resend       (second factor: the console's prompt asks)
  *   deskCode       POST /carriers/desk-code
+ *   deskRequest    POST /registrations/:id/desk-request      (D-42: the attendee's pass shows its desk code)
+ *   confirmIdentity POST /registrations/:id/confirm-identity (D-42: desk code, or photo ID checked)
  *   verifyMfa      POST /auth/mfa/verify               (unused here: the console's prompt steps up)
  *
  * Failures are the API client's `ApiFailure` (code, field issues, `kind: "network"`), which the
@@ -73,6 +75,10 @@ export function createRealDesk(client: ApiClient, auth: AdminAuth): DeskApi {
     },
 
     deskCode: (body) => client.call("deskCode", { body: { identifier: body.identifier } }),
+
+    deskRequest: (registrationId) => client.call("deskRequest", { params: { id: registrationId } }),
+
+    confirmIdentity: (registrationId, body) => client.call("confirmIdentity", { params: { id: registrationId }, body }),
 
     async verifyMfa(body) {
       if (body.recovery_code) await auth.stepUpWithRecoveryCode(body.recovery_code);

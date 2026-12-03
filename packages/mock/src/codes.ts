@@ -35,7 +35,15 @@ export function codeFor(registrationId: string, windowIndex: number): PortalCode
   };
 }
 
-/** A batch of `count` consecutive codes starting with the one valid at `nowMs`. */
+/**
+ * The mock's desk secret for a registration (D-42): 32 bytes derived from its id, so the attendee
+ * mock's pass and the desk mock agree on the four-digit desk code without sharing state.
+ */
+export function mockDeskSecret(registrationId: string): string {
+  return base64urlEncode(bytesFrom(`desk:${registrationId}`, 32));
+}
+
+/** A batch of `count` consecutive codes starting with the one valid at `nowMs`, with the desk secret. */
 export function codeBatch(registrationId: string, nowMs: number, count = CODES_AHEAD): PortalCodeBatch {
   const first = Math.floor(nowMs / 1000 / CODE_TTL_S);
   return {
@@ -43,6 +51,7 @@ export function codeBatch(registrationId: string, nowMs: number, count = CODES_A
     codes: Array.from({ length: count }, (_, i) => codeFor(registrationId, first + i)),
     rotate_every_s: CODE_TTL_S,
     server_time: new Date(nowMs).toISOString(),
+    desk_secret: mockDeskSecret(registrationId),
   };
 }
 

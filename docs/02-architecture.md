@@ -151,10 +151,14 @@ credentials(id, registration_id?, staff_user_id?, token_hash,
 carriers(id, credential_id, kind qr_portal|qr_email|nfc, identifier, identifier_hint?,
          chip_profile?, state, bound_at, redeemed_at?)
 signing_keys(id, purpose qr|allowlist, public_key, private_key_enc, active_from, retired_at)
+credential_desk_secrets(id = credential id, secret_enc, created_at)
 ```
 
 - Portal QR codes and offline allowlists are signed with the active key in `signing_keys`. Scanners
-  receive public keys only; no per-credential secret exists.
+  receive public keys only; no per-credential secret is ever on a scanner.
+- `credential_desk_secrets` (D-42, migration 0040) holds one encrypted secret per credential, from
+  which the holder's phone derives the four-digit desk code shown at the wristband desk. It is sent
+  only to the holder, with their code batch; only the API reads it ([03 §2](03-security-privacy.md)).
 
 - `credentials.state` is `issued | active | suspended_review | revoked | replaced`.
 - `credentials.zone_state` is `OUTSIDE` or `INSIDE_<zone_id>`. It drives anti-passback.
@@ -382,6 +386,12 @@ Credentials and carriers
   GET   /credentials/:id/scans      (the audited access-history lookup of one credential)
   POST  /carriers/import            POST  /carriers/bind        POST  /carriers/:id/rebind  (MFA)
   POST  /carriers/desk-code         (a six-character code the attendee uses to bind a band)
+  POST  /registrations/:id/desk-request      (D-42: the attendee's open pass shows its desk code;
+                                              desk roles, rate-limited, audited)
+  POST  /registrations/:id/confirm-identity  (D-42: the four-digit desk code, or `id_checked`;
+                                              five wrong codes per pass lock code entry for 15
+                                              minutes; audited. POST /carriers/bind needs one in
+                                              the last 10 minutes, else IDENTITY_NOT_CONFIRMED)
 
 Scans and alerts
   POST  /scans                      (batch, idempotent — online scans and offline sync; an item over
@@ -422,7 +432,7 @@ Attendee self-service
   GET   /me/credential              POST  /me/credential/bind
   POST  /me/credential/resend       (emails a fresh single-use copy of the own pass; always 202)
   POST  /me/credential/report-lost  (the holder reports their wristband lost; audited)
-  GET   /me/credential/codes        (a batch of signed portal QR codes — D-12)
+  GET   /me/credential/codes        (a batch of signed portal QR codes — D-12; with the pass's desk secret, D-42)
   GET   /me/sessions                GET   /me/notifications
   POST  /me/notifications/read      (mark own notifications read)
   POST  /me/data-export             POST  /me/data-erasure
@@ -438,7 +448,7 @@ Attendee self-service
 | `/stream/scans` | Operators, for an event; gate staff, only for the checkpoints they staff now, closed when the shift ends | `scan.result` for those gates; takes the scanner's `heartbeat` |
 | `/stream/telemetry` | Operators; a reduced public scope for signed-in attendees and staff | `occupancy.snapshot`, then `occupancy.delta` |
 | `/stream/alerts` | Operators; gate staff for their current gates only | `alert.raised`, `alert.updated`, `gate.health` |
-| `/stream/me` | Attendee | `pass.status` and `entitlements.updated` for the own pass |
+| `/stream/me` | Attendee | `pass.status` and `entitlements.updated` for the own pass; `desk.request` when the wristband desk opens them (D-42) |
 
 **Frames.** After connecting, the client sends `hello`, with a `last_event_id` when resuming. The
 server answers `ready`, then either replays what was missed or sends a fresh snapshot. Every data

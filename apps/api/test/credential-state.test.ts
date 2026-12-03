@@ -14,7 +14,7 @@ import WebSocket from "ws";
 import type { TokenPair, WsTicket } from "@synan/contracts/rest";
 import { serverMessageByChannel } from "@synan/contracts/ws";
 import { nfcIdentifier } from "../src/domain/scan-service.js";
-import { addAttendee, band, mfaCode, postScans, scan, startHarness, type Harness } from "./helpers.js";
+import { addAttendee, band, mfaCode, postScans, scan, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 const MIN = 60_000;
 type Msg = { type: string; data?: Record<string, unknown> };
@@ -145,6 +145,7 @@ describe("credential state changes reach the holder", () => {
     const fresh = randomBytes(7).toString("hex").toUpperCase();
     await h.app.ctx.repos.carriers.insert({ id: randomUUID(), credential_id: null, kind: "nfc", identifier: nfcIdentifier(fresh), chip_profile: "ntag_uid", state: "stock", bound_at: null, redeemed_at: null });
     const old = (await h.app.ctx.repos.carriers.forCredential(p.credentialId)).find((c) => c.kind === "nfc")!;
+    await deskIdChecked(h, adminMfa, p.registrationId); // D-42
     const r = await h.call("POST", `/carriers/${old.id}/rebind`, { token: adminMfa, body: { identifier: fresh, reason: "lost at lunch", disposition: "lost" } });
     expect(r.status).toBe(200);
     expect(await credentialState(p.credentialId)).toBe("replaced");

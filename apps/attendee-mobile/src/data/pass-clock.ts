@@ -2,6 +2,7 @@
  * Pure offline rotating QR code selector and pass view-model helpers.
  * Mirrors apps/attendee/src/data/pass.ts so web and mobile rotate identically against server time.
  */
+import { deskCodeAt, deskCodeTimeLeft } from "@synan/contracts/desk-code";
 import type { MyCredential, PortalCode, PortalCodeBatch } from "@synan/contracts/rest";
 import type { PassDisplayState } from "../theme/tokens";
 
@@ -128,4 +129,25 @@ export function checkedInLabel(checkedInAt: string | null | undefined, timeZone:
   const day = (d: Date) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone }).format(d);
   const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(at);
   return day(at) === day(new Date(nowMs)) ? `Checked in at ${time}` : `Checked in ${day(at)} at ${time}`;
+}
+
+/**
+ * D-42: the four-digit desk code shown at `nowMs + serverOffsetMs`, from the desk secret kept with
+ * the code batch (it keeps working after the codes run out, offline included). Null without one.
+ * Mirrors apps/attendee/src/screens/desk-code.tsx; the server checks the same derivation.
+ */
+export function deskCodeSnapshot(
+  batch: PortalCodeBatch | null,
+  nowMs: number,
+  serverOffsetMs = 0,
+): { code: string; secondsLeft: number; progress: number } | null {
+  const secret = batch?.desk_secret;
+  if (!secret) return null;
+  try {
+    const at = nowMs + serverOffsetMs;
+    const left = deskCodeTimeLeft(at);
+    return { code: deskCodeAt(secret, at), secondsLeft: Math.ceil(left.ms / 1000), progress: left.fraction };
+  } catch {
+    return null;
+  }
 }

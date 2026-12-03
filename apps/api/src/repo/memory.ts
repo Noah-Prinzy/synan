@@ -97,6 +97,8 @@ export class MemoryTables {
   accessRuleVersions = new Map<string, { published_at: Date; published_by: string | null }>();
   staffAssignments = new Map<string, StaffAssignmentRow>();
   credentials = new Map<string, CredentialRow>();
+  /** Desk secrets by credential id (D-42; SQL: credential_desk_secrets, encrypted). */
+  deskSecrets = new Map<string, string>();
   carriers = new Map<string, CarrierRow>();
   signingKeys = new Map<string, SigningKeyRow>();
   ephemeralIds = new Map<string, string>(); // `${event}:${credential}` → ephemeral id
@@ -842,6 +844,14 @@ export function createMemoryRepos(t: MemoryTables = new MemoryTables()): Repos &
       async setState(id, patch) {
         return credentialWrite(id, patch);
       },
+      async deskSecret(id) {
+        return t.deskSecrets.get(id) ?? null;
+      },
+      async ensureDeskSecret(id, fresh) {
+        if (!t.credentials.has(id)) throw new Error(`credential ${id} not found`);
+        if (!t.deskSecrets.has(id)) t.deskSecrets.set(id, fresh);
+        return t.deskSecrets.get(id)!;
+      },
     },
     carriers: {
       async byId(id) {
@@ -1128,11 +1138,13 @@ export function createMemoryRepos(t: MemoryTables = new MemoryTables()): Repos &
       async all() {
         return t.audit.map(clone);
       },
-      async find({ actions, targets, actorId, since, limit }) {
+      async find({ actions, targets, actorId, since, within, limit }) {
         const out: AuditRow[] = [];
+        const from = within ? within.now.getTime() - within.ms : null;
         for (let i = t.audit.length - 1; i >= 0 && out.length < limit; i--) {
           const r = t.audit[i]!;
           if (!actions.includes(r.action) || (targets && !targets.includes(r.target)) || (actorId && r.actor_id !== actorId) || (since && r.at.getTime() < since.getTime())) continue;
+          if (from !== null && r.at.getTime() < from) continue;
           out.push(clone(r));
         }
         return out;

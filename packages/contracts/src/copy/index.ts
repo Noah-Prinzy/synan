@@ -72,6 +72,7 @@ export const ERROR_COPY = {
   OUTSIDE_SHIFT: { status: 403, title: "Outside your shift", message: "Scanning is only possible during your assigned shift." },
   EVENT_NOT_LIVE: { status: 409, title: "Event not live", message: "This event is not open for scanning." },
   NO_CREDENTIAL: { status: 404, title: "No pass yet", message: "There is no pass issued for this registration yet." },
+  IDENTITY_NOT_CONFIRMED: { status: 409, title: "Confirm who they are", message: "Confirm who they are first: their desk code, or a check of their photo ID." },
   NOT_IMPLEMENTED: { status: 501, title: "Not available yet", message: "This feature is not available on this server yet." },
   INTERNAL: { status: 500, title: "Something went wrong", message: "An unexpected error occurred. Try again." },
 } as const satisfies Readonly<Record<ErrorCode, ErrorCopy>>;

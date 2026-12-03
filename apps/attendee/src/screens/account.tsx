@@ -182,7 +182,7 @@ export default function Account() {
           onClose={() => setConfirmLost(false)}
         >
           The band stops working at every door immediately. Your pass stays valid: collect a replacement band at the
-          desk, or bind one here with the desk code.
+          desk, or bind one here with the bind code.
         </ConfirmDialog>
       ) : null}
       {confirmErase ? (

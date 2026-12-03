@@ -1,11 +1,13 @@
 /**
  * A3 success, "You're in." (docs/06 A3), in the approved layout (2026-12-02): left-aligned, the
- * statement then what to do next; on a computer the event sits in a side panel. Then the prompt
- * to save the pass for when there is no signal (offline/save-pass.tsx).
+ * statement then what to do next; on a computer the event sits in a side panel. Near the top, the
+ * "Bring photo ID" notice (D-42). Then the prompt to save the pass for when there is no signal
+ * (offline/save-pass.tsx).
  */
 import { Link } from "react-router-dom";
 import { buttonClass, RewardMoment } from "@synan/ui/components";
 import { PANEL } from "../components/page";
+import { PhotoIdNotice } from "../components/photo-id";
 import type { EventSummary } from "../data/events";
 import { formatLongDay, formatTime, zoneLabel } from "../data/format";
 import { usePass } from "../data/pass";
@@ -42,7 +44,10 @@ export function RegisterDone({
           <RewardMoment>Registered for {event.title}</RewardMoment>
         </p>
 
-        <section className={`${PANEL} mt-8 p-5 sm:p-6`} aria-labelledby="sent-title">
+        {/* Owner's decision with D-42: so nobody is surprised at the desk. */}
+        <PhotoIdNotice className="mt-8" />
+
+        <section className={`${PANEL} mt-6 p-5 sm:p-6`} aria-labelledby="sent-title">
           <h2 id="sent-title" className="font-display text-28 leading-tight font-medium">
             {signedInAsThem ? "Your pass is ready." : "Your pass is on its way."}
           </h2>
@@ -101,7 +106,7 @@ export function RegisterDone({
             {[
               "Open your pass from the emailed link. Nothing to print.",
               "Save it on your phone, so it opens with no signal.",
-              "At the entrance, show the pass to collect your wristband. From then on, the wristband opens every door you're allowed through.",
+              "At the wristband desk, show the pass and read out the four-digit desk code on it (or show your photo ID) to collect your wristband. From then on, the wristband opens every door you're allowed through.",
             ].map((line, index) => (
               <li key={line} className="grid grid-cols-[1.75rem_minmax(0,1fr)]">
                 <span className="font-mono text-foreground">{String(index + 1).padStart(2, "0")}</span>

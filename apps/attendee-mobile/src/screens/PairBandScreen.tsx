@@ -147,7 +147,7 @@ export function PairBandScreen({ palette, api, credential, onPaired, onClose }: 
         />
         <ActionButton
           palette={palette}
-          label="Bind with desk code"
+          label="Bind with bind code"
           variant="secondary"
           loading={busy === "code"}
           disabled={busy !== null && busy !== "code"}

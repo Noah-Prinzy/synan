@@ -42,6 +42,9 @@ export type PassChoice = {
 /** A8: the signed-in person (GET /me). `email` is the sign-in address this device already knows. */
 export type Profile = { name: string; email: string; phoneMasked: string | null };
 
+/** D-42: the desk asked this pass for its desk code (for the event shown, until `expiresAt`). */
+export type DeskRequest = { eventId: string; expiresAt: string };
+
 /** POST /me/credential/report-lost. `markedLost` false: there was no live band to mark. */
 export type LostOutcome = { markedLost: boolean };
 
@@ -106,6 +109,13 @@ export interface Backend {
   reportLostBand(): Promise<LostOutcome>;
   /** /stream/me: the pass's state changed while the screen is open. */
   watchPass(onState: (state: MyCredential["state"]) => void): () => void;
+  /**
+   * D-42: the desk secret kept on this device for the pass shown now (with its codes), or null
+   * before the phone has loaded codes online. Kept even when the codes have run out.
+   */
+  deskSecret(): string | null;
+  /** D-42, /stream/me: the wristband desk opened this person; `expiresAt` is when to let it go. */
+  watchDesk(onRequest: (request: DeskRequest) => void): () => void;
   boundBand(): { uid: string; hint: string } | null;
   bindBand(binding: { via: "desk_code"; code: string } | { via: "nfc"; uid: string }): BindResult | Promise<BindResult>;
   /** Mock build only: a desk code that binds. */

@@ -8,6 +8,7 @@ import { extractTagUid, normalizeNfcUid } from "../src/data/nfc";
 import {
   bandHintFromCredential,
   checkedInLabel,
+  deskCodeSnapshot,
   hasLostBand,
   passDisplayState,
   selectActiveCode,
@@ -263,5 +264,29 @@ describe("Checked in on the pass", () => {
 
   it("adds the day when the check-in was not today at the event (a multi-day event)", () => {
     expect(checkedInLabel(at, "Africa/Nairobi", Date.parse("2026-12-06T12:00:00.000Z"))).toBe("Checked in Sat 5 Dec at 21:42");
+  });
+});
+
+describe("D-42 · the desk code on the phone app", () => {
+  const batch = (desk_secret?: string): PortalCodeBatch => ({
+    kid: "0a1b2c3d",
+    codes: [],
+    rotate_every_s: 60,
+    server_time: "2026-12-01T10:00:00.000Z",
+    ...(desk_secret ? { desk_secret } : {}),
+  });
+  const AT = 59_866_667 * 30_000 + 12_000;
+
+  it("derives the code the server checks, on server time, even with no codes left", () => {
+    // Known answers (the same vectors as the web pass): secret bytes 0..31, and 32 zero bytes.
+    expect(deskCodeSnapshot(batch("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), AT)).toEqual({ code: "1150", secondsLeft: 18, progress: 0.6 });
+    expect(deskCodeSnapshot(batch("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"), AT)!.code).toBe("8299");
+    // The phone's clock is 5 s behind the server's: the offset is applied.
+    expect(deskCodeSnapshot(batch("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), AT - 5_000, 5_000)!.code).toBe("1150");
+  });
+
+  it("is absent until the phone has loaded a batch with a desk secret", () => {
+    expect(deskCodeSnapshot(null, AT)).toBeNull();
+    expect(deskCodeSnapshot(batch(), AT)).toBeNull();
   });
 });

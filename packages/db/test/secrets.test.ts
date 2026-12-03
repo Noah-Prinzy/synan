@@ -19,6 +19,8 @@ import {
   findUserByEmail,
   insertUser,
   readUserEmail,
+  encryptDeskSecret,
+  decryptDeskSecret,
 } from "../src/secrets";
 import { seed } from "../src/seed/index";
 import { createTestDb, dropEncryptionEnforcement, q, rejects, type TestDb } from "./helpers";
@@ -157,6 +159,30 @@ describe("key rotation", () => {
     expect(JSON.stringify(all)).not.toContain("legacy0@");
   });
 
+  it("desk secrets (D-42, 0040): encrypted, bound to their credential, re-encrypted with the rest", async () => {
+    const fresh = await createTestDb();
+    const userId = await insertUser(fresh, c1, { email: "desk-holder@example.test", role: "crew" });
+    const ref = randomBytes(16).toString("base64url");
+    const [c] = await q<{ id: string }>(fresh, `insert into credentials (staff_user_id, token_hash) values ('${userId}', '${ref}') returning id`);
+    const secret = randomBytes(32).toString("base64url");
+    await fresh.insert(s.credential_desk_secrets).values({ id: c!.id, secret_enc: encryptDeskSecret(c1, c!.id, secret) });
+    const [row] = await fresh.select().from(s.credential_desk_secrets).where(eq(s.credential_desk_secrets.id, c!.id));
+    expect(row!.secret_enc).toMatch(ENVELOPE_RE);
+    expect(row!.secret_enc).not.toContain(secret);
+    expect(decryptDeskSecret(c1, c!.id, row!.secret_enc)).toBe(secret);
+    // Bound to the row: the same envelope does not open as another credential's.
+    expect(() => decryptDeskSecret(c1, randomUUID(), row!.secret_enc)).toThrow();
+    // Plaintext is refused by the constraint.
+    await rejects(fresh.insert(s.credential_desk_secrets).values({ id: c!.id, secret_enc: secret }), /credential_desk_secrets_encrypted|duplicate key/);
+    const c2 = await mk({ k1, k2 }, { b1 }, "k2");
+    expect((await reencryptSecrets({ db: fresh, cipher: c2 }))["credential_desk_secrets.secret_enc"]).toEqual({ updated: 1, raced: 0 });
+    const [after] = await fresh.select().from(s.credential_desk_secrets).where(eq(s.credential_desk_secrets.id, c!.id));
+    expect(decryptDeskSecret(await mk({ k2 }, { b1 }), c!.id, after!.secret_enc)).toBe(secret);
+    // Deleting the credential deletes its secret.
+    await q(fresh, `delete from credentials where id = '${c!.id}'`);
+    expect(await fresh.select().from(s.credential_desk_secrets)).toHaveLength(0);
+  });
+
   it("rotates the blind index: lookups work throughout and after re-indexing", async () => {
     const fresh = await createTestDb();
     const id = await createAttendee(fresh, c1, { email: "rotate@example.test" });
@@ -228,7 +254,7 @@ describe("enforcement is on (migration 0008)", () => {
     expect(r.map((x) => x.conname)).toEqual([
       "attendees_email_encrypted", "attendees_email_hash_format", "attendees_full_name_encrypted", "attendees_phone_encrypted", "attendees_profile_encrypted",
       "auth_links_email_hash_format", "auth_links_token_hash_format", "auth_sessions_token_hash_format", "carrier_desk_codes_hash_format",
-      "carriers_identifier_format", "credentials_token_hash_format", "credentials_zone_state_format", "devices_token_hash_format",
+      "carriers_identifier_format", "credential_desk_secrets_encrypted", "credentials_token_hash_format", "credentials_zone_state_format", "devices_token_hash_format",
       "email_outbox_content_encrypted", "email_outbox_to_encrypted", "invitations_email_hash_format",
       "invitations_token_hash_format", "mfa_recovery_codes_hash_format", "pending_registrations_answers_encrypted", "registrations_answers_encrypted", "report_schedules_recipients_encrypted", "signing_keys_private_key_encrypted", "signing_keys_qr_kid_format",
       "user_invites_token_hash_format", "users_email_encrypted", "users_mfa_pending_encrypted", "users_mfa_secret_encrypted", "webhook_endpoints_secret_encrypted", "ws_tickets_ticket_hash_format",

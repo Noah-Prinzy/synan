@@ -16,6 +16,8 @@ const paths = {
   clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  /** A photo ID card (the "Bring photo ID" notice). */
+  id: <><rect x="3" y="5" width="18" height="14" /><path d="M7 10.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5.5 16c.5-1.4 1.8-2.2 3.5-2.2s3 .8 3.5 2.2M14.5 10h4M14.5 13.5h3" /></>,
 } as const;
 
 export type IconName = keyof typeof paths | "live";

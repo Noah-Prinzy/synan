@@ -119,6 +119,37 @@ export function verifyTotp(secretB32: string, code: string, atMs: number): numbe
   return null;
 }
 
+/* -------------------------------------------- desk confirmation codes (D-42) */
+
+/** A new desk secret: 32 random bytes, base64url (43 characters). Sent only to the pass's holder. */
+export function newDeskSecret(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/**
+ * The four-digit desk code for one 30-second step: HMAC-SHA-256 over the step (8 bytes, big-endian),
+ * RFC 4226 dynamic truncation, modulo 10 000. The phones derive the same with
+ * `@synan/contracts/desk-code` (a test pins the two together).
+ */
+export function deskCodeForStep(secretB64url: string, step: number): string {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(step));
+  const h = createHmac("sha256", Buffer.from(secretB64url, "base64url")).update(msg).digest();
+  const offset = h[h.length - 1]! & 0x0f;
+  return ((h.readUInt32BE(offset) & 0x7fffffff) % 10_000).toString().padStart(4, "0");
+}
+
+/** Accepts the current 30-second step and one either side. Returns the matched step, or null. */
+export function verifyDeskCode(secretB64url: string, code: string, atMs: number): number | null {
+  const now = Math.floor(atMs / 1000 / 30);
+  let matched: number | null = null;
+  // Every candidate is compared (no early return), in constant time.
+  for (const step of [now - 1, now, now + 1]) {
+    if (safeEqual(deskCodeForStep(secretB64url, step), code) && matched === null) matched = step;
+  }
+  return matched;
+}
+
 /* ----------------------------------------------------- MFA recovery codes */
 
 /** Unambiguous 32-character alphabet (no 0/O, 1/I/L): 12 chars = 60 bits of entropy per code. */

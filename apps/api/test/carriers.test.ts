@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Carrier, Credential, DeskCode, KioskRegistration, MyCredential, Registration, TokenPair } from "@synan/contracts/rest";
 import { nfcIdentifier } from "../src/domain/scan-service.js";
-import { band, devEmail, errCode, mfaCode, postScans, scan, startHarness, type Harness } from "./helpers.js";
+import { band, devEmail, errCode, mfaCode, postScans, scan, startHarness, deskIdChecked, type Harness } from "./helpers.js";
 
 let h: Harness;
 let adminMfa: string;
@@ -60,6 +60,8 @@ describe("slice 4 · desk binding", () => {
     // An interior gate user is out of scope: answered as if the registration did not exist.
     const interior = await h.gateToken(h.seed.checkpoints.auditorium);
     expect((await h.call("POST", "/carriers/bind", { token: interior, body: { identifier: A, registration_id: reg.id } })).status).toBe(404);
+    // D-42: the desk confirms the holder first (here: photo ID checked).
+    await deskIdChecked(h, gate, reg.id);
     expect(errCode((await h.call("POST", "/carriers/bind", { token: gate, body: { identifier: uid(), registration_id: reg.id } })).body)).toBe("VALIDATION_FAILED");
     const r = await h.call<Carrier>("POST", "/carriers/bind", { token: gate, body: { identifier: A, registration_id: reg.id } });
     expect(r.status).toBe(200);
@@ -105,6 +107,9 @@ describe("slice 4 · replacing bands", () => {
     const old = (await h.app.ctx.repos.carriers.forCredential(o.credentialId)).find((c) => c.kind === "nfc")!;
     const path = `/carriers/${old.id}/rebind`;
     expect(errCode((await h.call("POST", path, { token: organiser, body: { identifier: C, reason: "lost at lunch" } })).body)).toBe("MFA_REQUIRED");
+    // D-42: a lost-band replacement needs the holder confirmed at the desk first.
+    expect(errCode((await h.call("POST", path, { token: adminMfa, body: { identifier: C, reason: "lost at lunch" } })).body)).toBe("IDENTITY_NOT_CONFIRMED");
+    await deskIdChecked(h, adminMfa, o.registrationId);
     const before = (await h.app.ctx.repos.audit.all()).length;
     const epoch = (await h.app.ctx.repos.events.byId(h.seed.eventId))!.revocation_epoch;
     const r = await h.call<Carrier>("POST", path, { token: adminMfa, body: { identifier: C, reason: "lost at lunch" } });

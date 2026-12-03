@@ -2,7 +2,7 @@
 /**
  * A5 · Bind wristband (screens/pass-pair.tsx):
  * - Web NFC scanning passes an AbortSignal and tears down its reading listener on Stop, on moving
- *   to the desk code, on unmount, and after the first tag read.
+ *   to the bind code, on unmount, and after the first tag read.
  * - Direct mount triggers loadPass() via usePass() so an already-bound pass is never shown unbound.
  */
 import { act, createElement, type ReactNode } from "react";
@@ -133,7 +133,7 @@ describe("PassPair Web NFC lifecycle", () => {
     });
   }
 
-  it("aborts the NFC scan and detaches the reading listener on Stop, on using the desk code, and on unmount", async () => {
+  it("aborts the NFC scan and detaches the reading listener on Stop, on using the bind code, and on unmount", async () => {
     const view = await mountPair();
     try {
       expect(loadPassMock).toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe("PassPair Web NFC lifecycle", () => {
       first.fireReading("04:aa:bb:cc");
       expect(bindTappedBandMock).not.toHaveBeenCalled();
 
-      // Moving to the desk code (both ways are on screen) aborts a scan in progress too.
+      // Moving to the bind code (both ways are on screen) aborts a scan in progress too.
       await startTapping(view.container);
       expect(instances).toHaveLength(2);
       const second = instances[1]!;

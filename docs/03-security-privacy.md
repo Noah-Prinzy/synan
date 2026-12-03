@@ -43,6 +43,52 @@ replayed code could even be tried, and it means interior gates never depend on c
 is the default carrier policy; an event without wristbands accepts the portal QR at every gate
 (D-32, [01 §12.3](01-product.md)), still verified with public keys only (D-12).
 
+**The desk code (D-42).** A desk that only reads the pass QR learns which registration it names,
+not who is holding the phone: the desk does not check the code's signature or freshness, and a
+screenshot or a forwarded pass pulls up the same record. Before the desk binds a band, it confirms
+the holder:
+
+- *What it proves.* That the person at the desk holds a phone that loaded this pass online (or is
+  in contact with someone who does). It does not prove who the person is; the photo-ID check does
+  that, and remains the fallback.
+- *The secret.* Each credential has its own desk secret: 32 random bytes made by the server the
+  first time the holder's phone loads its codes, sent only to that holder with the code batch
+  (`GET /me/credential/codes`, `desk_secret`), and kept on the phone with the codes. The server
+  keeps it encrypted under the data keys like the second-factor secrets
+  (`credential_desk_secrets`, an `ev1` envelope bound to the credential, migration 0040, re-encrypted
+  with the other columns on key rotation), readable by the API's role only. It is never logged,
+  never in an audit entry, an operator read, the allowlist or an export. A replaced pass is a new
+  credential with a new secret; a revoked pass gets no codes and its code no longer confirms anyone.
+- *The code.* Four digits from HMAC-SHA-256 of the 30-second time step (RFC 6238 with SHA-256,
+  dynamic truncation, modulo 10 000). The server accepts the current step and one either side.
+- *Guessing.* A guess has about a 3-in-10 000 chance (three steps accepted). Two caps, counted on
+  the server from the audit log, so they hold across restarts and API instances; only the photo-ID
+  way works while either holds:
+  - five wrong codes for one pass within 15 minutes lock code entry for that pass for 15 minutes; a
+    confirmation by code clears this count;
+  - ten wrong codes for one pass within 24 hours, with no confirmation since, lock code entry until
+    the holder is confirmed (by photo ID) or until 24 hours have passed.
+
+  So at most ten guesses a day reach one pass (about a 0.3% chance), and every wrong code and each
+  lock is in the audit log.
+- *Time windows.* The 10-minute, 15-minute and 24-hour windows are read from the audit log on the
+  clock that stamped the entries: on PostgreSQL the database's (the audit trigger sets `at`), so a
+  skew between the API's clock and the database's cannot stretch or shrink them.
+- *The fallback.* "No code? I checked their photo ID": the clerk confirms they compared an ID with
+  the person's name and photo against the registration. Nothing about the ID is recorded.
+- *Enforcement.* `POST /carriers/bind`, and a lost-band replacement (`POST /carriers/:id/rebind`
+  with `lost`, whether the pass is replaced or the holder had already reported the band lost), are
+  refused (`IDENTITY_NOT_CONFIRMED`) unless the pass was confirmed by a desk user, either way, in
+  the last 10 minutes; for a replacement it is the pass being replaced, confirmed before it is
+  replaced. Otherwise a forwarded QR plus "I lost my band" would yield a working band. A
+  damaged-band swap (`damaged`) is not gated: the old band, still bound to the pass, is in the
+  clerk's hand, and the pass is kept. Self-binding on the attendee's own phone (A5) is unchanged.
+- *Not covered (noted).* The per-pass lock that serialises attempts is held in one API process; with
+  several instances, simultaneous wrong codes could slightly exceed a cap before its lock entry is
+  written (one server today). A confirmation is not used up by a bind: within its 10 minutes it
+  allows further desk binds or replacements for the same pass. Only desk roles may confirm or ask for the code, within
+  the same scope as a bind, and asking is rate-limited.
+
 **Private Invitation links** are high-entropy, single-use tokens bound to a hash of the recipient's
 email. They expire the moment the RSVP is completed. The emailed link carries the token after a
 `#`, so it is never sent to a web server or written to its logs; the page sends it in the body of
@@ -80,8 +126,8 @@ the second factor.
 | Admin | Everything the organiser, supervisor, and desk clerk may, plus the organisation, venues and gates, staff and shifts, webhooks, devices, and processing data requests | Submit or undo scans, send gate heartbeats, read shifts as their own, act as an attendee |
 | Organiser | Events, sessions, access rules, registrations, invitations, attendees, credentials and bands, reports and schedules, broadcasts, the live screens, the attendee data-request queue (read) | Create the organisation; edit venues, zones, rooms, or gates; manage staff and shifts; webhooks; register, rotate, or retire devices; process or reject data requests |
 | Supervisor | The live screens: dashboard, event summary, gate health and activity, a gate's scans, the venue, alerts (read, acknowledge, resolve), the access log, attendees and credentials (read), registrations (read), room recount, revoke and clear a pass under review (with a fresh second factor), shifts at a gate (read: gate, times, and display name only) | Edit events, rules, or venues; bands; reports; search the access log for one pass |
-| Desk clerk | For the events of their current desk assignment only: the registrations (without check-in time), one registration, band stock, bind, rebind (second factor), desk codes, pass resend (second factor); their own shifts | Everything else, including every live channel |
-| Security staff | Submit scans and undo their own; heartbeats; the offline allowlist; their own shift handover; alerts at their current gates (read, acknowledge); the gate list; bind a band and issue a desk code at a desk; kiosk registration; their own shifts | Operator screens, the access log, attendee data |
+| Desk clerk | For the events of their current desk assignment only: the registrations (without check-in time), one registration, band stock, confirming the holder (desk code or photo ID, D-42), bind, rebind (second factor), desk codes, pass resend (second factor); their own shifts | Everything else, including every live channel |
+| Security staff | Submit scans and undo their own; heartbeats; the offline allowlist; their own shift handover; alerts at their current gates (read, acknowledge); the gate list; confirm the holder, bind a band and issue a desk code at a desk; kiosk registration; their own shifts | Operator screens, the access log, attendee data |
 | Speaker, crew | Their own shifts | Everything else |
 | Attendee | Their own identity, profile, registrations, pass, codes, notifications, sessions, lost-band report, data export and erasure | Anything not their own |
 
@@ -286,7 +332,7 @@ altered or removed without breaking the chain. The audited actions are:
 | Set-up | Creating the organisation; creating and editing venues, zones, rooms, and gates; publishing a venue layout |
 | Events | Creating, editing, duplicating, publishing, moving along the lifecycle, and deleting a draft; creating, changing, and deleting sessions; republishing access rules; purging an event's movement data |
 | People | Registration at a kiosk; invitations; tier changes; an attendee editing their own profile; processing or rejecting a data request; erasure |
-| Passes and bands | Revoke, re-issue, replace, resend by an operator, and the attendee's own resend; clearing a pass under review; binding, rebinding, replacing a damaged or lost band, marking a band lost, the holder's own lost-band report; issuing a desk code |
+| Passes and bands | Revoke, re-issue, replace, resend by an operator, and the attendee's own resend; clearing a pass under review; binding, rebinding, replacing a damaged or lost band, marking a band lost, the holder's own lost-band report; issuing a desk code; at the desk (D-42) asking a phone for its desk code, each wrong desk code, a lock after five, and each confirmation of the holder (by code or photo ID checked) |
 | Gates | A room recount; a scanner's undo; a late or stranded sync batch; a refused scanner connection; a different person signing in on a scanner; registering, rotating, or retiring a device |
 | Lookups | Every credential access-history lookup, including an access-log search that finds a pass |
 | Alerts | Acknowledge and resolve |
@@ -305,7 +351,7 @@ part of a token.
 
 | Vector | Controls |
 | --- | --- |
-| **Cloning, replay, pass-back** | Rotating portal QR; single-use emailed QR; rolling NFC messages on high-privilege bands; stateful anti-passback; impossible-travel detection |
+| **Cloning, replay, pass-back** | Rotating portal QR; single-use emailed QR; the desk code or a photo-ID check before a desk binds a band (D-42); rolling NFC messages on high-privilege bands; stateful anti-passback; impossible-travel detection |
 | **Privilege escalation, tier spoofing** | Opaque credential IDs resolved server-side; single-use invite tokens; role-based access control with MFA on privileged actions |
 | **Scanner hijack, network interception** | TLS; assignment- and shift-scoped scanners; idempotency keys; mutual TLS and signed frames in hardening |
 | **AI attacks: prompt injection, telemetry poisoning** | The model sees only structured numeric and categorical telemetry, never free text; it is advisory only; debouncing and rate limits stop flooding from skewing forecasts ([04 §4](04-edge-ai.md)) |

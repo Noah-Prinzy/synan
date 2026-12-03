@@ -188,9 +188,13 @@ export async function stockBands(admin: Caller, n = 1): Promise<string[]> {
   return uids;
 }
 
-/** Bind a new band from stock to the guest's pass through the desk endpoint (POST /carriers/bind), as the admin. */
+/**
+ * Bind a new band from stock to the guest's pass through the desk endpoint (POST /carriers/bind), as
+ * the admin. The desk first confirms the holder (D-42): here by a photo ID check.
+ */
 export async function bindBand(w: Pick<World, "admin">, guest: Guest): Promise<string> {
   const [uid] = await stockBands(w.admin, 1);
+  await w.admin.call("POST", `/registrations/${guest.registrationId}/confirm-identity`, { method: "id_checked" });
   await w.admin.call("POST", "/carriers/bind", { identifier: uid, registration_id: guest.registrationId });
   return uid!;
 }

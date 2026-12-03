@@ -2,7 +2,7 @@
  * Bind a band to someone who has none (01 §5.3, POST /carriers/bind). Two ways, one screen:
  *
  *   Scan the band   the clerk scans (or types) a stock band; Enter binds it.
- *   Desk code       the clerk scans a band and reads out a six-character code; the attendee
+ *   Bind code       the clerk scans a band and reads out a six-character code; the attendee
  *                   enters it on their own phone (A5) and the band binds to their pass.
  *
  * The desk checks the number's form before asking the server, and every refusal says what to
@@ -54,7 +54,7 @@ export function BindFlow({
           Scan the band
         </ModeTab>
         <ModeTab active={mode === "code"} onClick={() => setMode("code")} controls="desk-bind-code">
-          Desk code
+          Bind code
         </ModeTab>
       </div>
       {mode === "scan" ? (

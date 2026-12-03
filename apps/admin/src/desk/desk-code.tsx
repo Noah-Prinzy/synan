@@ -1,7 +1,7 @@
 /**
- * The desk code (01 §5.3, A5; POST /carriers/desk-code). The clerk scans the stock band they are
+ * The bind code (01 §5.3, A5; POST /carriers/desk-code). The clerk scans the stock band they are
  * handing over and reads out a six-character code; the attendee types it on their own phone
- * (My pass → Bind wristband → Desk code) and the band binds to their pass. The code is single
+ * (My pass → Bind wristband → Bind code) and the band binds to their pass. The code is single
  * use and lasts ten minutes. While it is shown, the desk looks at the registration every few
  * seconds and moves on by itself once the band is bound.
  */
@@ -159,10 +159,10 @@ function CodeShown({
   return (
     <div className="flex flex-col gap-4 pt-4">
       <div className="px-4 py-4">
-        <p className="text-12 text-muted-foreground">Desk code for band <span className="font-mono text-foreground">{issued.band}</span></p>
+        <p className="text-12 text-muted-foreground">Bind code for band <span className="font-mono text-foreground">{issued.band}</span></p>
         <p
           className={`mt-2 font-mono text-40 leading-none tracking-[0.18em] tabular-nums ${expired ? "text-muted-foreground line-through" : ""}`}
-          aria-label={`Desk code: ${code.split("").join(" ")}`}
+          aria-label={`Bind code: ${code.split("").join(" ")}`}
         >
           {code.slice(0, 3)}
           <span aria-hidden="true" className="inline-block w-3" />
@@ -190,7 +190,7 @@ function CodeShown({
         <li className="grid grid-cols-[1.25rem_minmax(0,1fr)]">
           <span className="font-mono text-12 text-muted-foreground">2</span>
           <span>
-            On their phone: <span className="text-foreground">My pass → Bind wristband → Desk code</span>.
+            On their phone: <span className="text-foreground">My pass → Bind wristband → Bind code</span>.
           </span>
         </li>
         <li className="grid grid-cols-[1.25rem_minmax(0,1fr)]">

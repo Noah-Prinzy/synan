@@ -161,6 +161,10 @@
     "0039_erasure_registration_answers": {
       "sql": "9ad016fbcdeedcfbe2e903cd5d8058988958ea41ea084a87446e5628ecbd41e2",
       "journal": "ea9da6398eb6652357d16a41d5b88e4c275d22571ec1e089954af5bd003294ce"
+    },
+    "0040_desk_secrets": {
+      "sql": "51b2e2881961d861e0f7faa82842c71d6e0059e4a100884fe45697a7801ac40c",
+      "journal": "f825d666238fc9a2941b70cc62cfb979faeb3684778a0dd71101e460cd50c05b"
     }
   }
 }

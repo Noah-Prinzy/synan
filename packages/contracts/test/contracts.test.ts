@@ -42,8 +42,8 @@ import { ClientMessage, TelemetryServerMessage } from "../src/ws/index.js";
 const subtle = webcrypto.subtle;
 
 describe("REST registry", () => {
-  it("covers every endpoint in docs/02 §5 (68) plus additive endpoints including MFA recovery codes, registration approval decisions, and shift edits", () => {
-    expect(Object.keys(endpoints)).toHaveLength(111 + 9 + 1 + 6 + 5 + 1 + 3 + 2);
+  it("covers every endpoint in docs/02 §5 (68) plus additive endpoints including MFA recovery codes, registration approval decisions, shift edits, and the desk confirmation (D-42: desk request, confirm identity)", () => {
+    expect(Object.keys(endpoints)).toHaveLength(111 + 9 + 1 + 6 + 5 + 1 + 3 + 2 + 2);
   });
   it("adds the activation-link check: public, the sign-in rate limit, the token in the body, and a state that names no account", () => {
     expect(endpoints.checkActivation).toMatchObject({ method: "POST", path: "/auth/activate/check", access: ["public"], rateLimit: "auth" });
@@ -87,11 +87,11 @@ describe("REST registry", () => {
     ].sort());
     expect(allowed("desk_clerk")).toEqual([
       ...signedIn, "bindCarrier", "deskCode", "eventRegistrations", "inventory", "myAssignments", "rebindCarrier", "resend",
-      "getRegistration",
+      "getRegistration", "deskRequest", "confirmIdentity",
     ].sort());
     expect(allowed("security_staff")).toEqual([
       ...signedIn, "ackAlert", "allowlist", "bindCarrier", "deskCode", "gateHeartbeat", "handover", "kioskRegister", "listAlerts", "listCheckpoints",
-      "myAssignments", "postScans", "undoScan",
+      "myAssignments", "postScans", "undoScan", "deskRequest", "confirmIdentity",
     ].sort());
     for (const role of ["speaker", "crew"]) expect(allowed(role)).toEqual([...signedIn, "myAssignments"].sort());
     // Admin reaches every endpoint an operator or staff role reaches, except the scanner's own and the attendee's.
@@ -267,5 +267,65 @@ describe("WebSocket unions", () => {
       data: { event_id: id, rooms: [{ room_id: id, zone_id: id, occupancy: null, capacity: 10, level: "ok" }], zones: [] },
     };
     expect(TelemetryServerMessage.parse(delta).type).toBe("occupancy.delta");
+  });
+});
+
+describe("D-42 · the desk confirmation code", () => {
+  it("derives four digits per 30-second step with HMAC-SHA-256 (pure JS, matches node:crypto)", async () => {
+    const { createHmac } = await import("node:crypto");
+    const { deskCodeAt, deskCodeTimeLeft, hmacSha256, sha256, DESK_SECRET_PATTERN } = await import("../src/desk-code/index.js");
+    // SHA-256 known answers (FIPS 180-2 examples).
+    const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+    expect(hex(sha256(new TextEncoder().encode("abc")))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(hex(sha256(new Uint8Array(0)))).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    // The padding boundaries: 55 bytes fit one block with the length, 56 need a second; 63/64 around a full block.
+    const pinned: Record<number, string> = {
+      55: "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318",
+      56: "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a",
+      63: "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34",
+      64: "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
+    };
+    for (const [n, want] of Object.entries(pinned)) expect(hex(sha256(new TextEncoder().encode("a".repeat(Number(n)))))).toBe(want);
+    const { createHash } = await import("node:crypto");
+    for (let n = 0; n <= 200; n++) {
+      const data = webcrypto.getRandomValues(new Uint8Array(n));
+      expect(hex(sha256(data)), `length ${n}`).toBe(createHash("sha256").update(data).digest("hex"));
+    }
+    // HMAC-SHA-256, RFC 4231 test case 2.
+    expect(hex(hmacSha256(new TextEncoder().encode("Jefe"), new TextEncoder().encode("what do ya want for nothing?")))).toBe(
+      "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+    );
+    const secret = Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+    expect(secret).toMatch(DESK_SECRET_PATTERN);
+    const at = 1_796_000_012_345;
+    const step = Math.floor(at / 30_000);
+    const msg = Buffer.alloc(8);
+    msg.writeBigUInt64BE(BigInt(step));
+    const h = createHmac("sha256", Buffer.from(secret, "base64url")).update(msg).digest();
+    const o = h[31]! & 15;
+    expect(deskCodeAt(secret, at)).toBe(((h.readUInt32BE(o) & 0x7fffffff) % 10_000).toString().padStart(4, "0"));
+    // The same code for the whole step; the bar runs from 1 to 0.
+    expect(deskCodeAt(secret, step * 30_000)).toBe(deskCodeAt(secret, step * 30_000 + 29_999));
+    expect(deskCodeTimeLeft(step * 30_000)).toEqual({ ms: 30_000, fraction: 1 });
+    expect(deskCodeTimeLeft(step * 30_000 + 29_000).ms).toBe(1_000);
+  });
+
+  it("the endpoints, the batch field, the live frame and the error are additive", async () => {
+    const { endpoints, PortalCodeBatch } = await import("../src/rest/index.js");
+    const { MeServerMessage } = await import("../src/ws/index.js");
+    expect(endpoints.confirmIdentity).toMatchObject({ method: "POST", path: "/registrations/:id/confirm-identity", audited: true });
+    expect(endpoints.deskRequest).toMatchObject({ method: "POST", path: "/registrations/:id/desk-request", audited: true });
+    for (const e of [endpoints.confirmIdentity, endpoints.deskRequest]) expect(e.access).not.toContain("attendee");
+    expect(endpoints.confirmIdentity.body.safeParse({ method: "code", code: "0042" }).success).toBe(true);
+    expect(endpoints.confirmIdentity.body.safeParse({ method: "code", code: "42" }).success).toBe(false);
+    expect(endpoints.confirmIdentity.body.safeParse({ method: "id_checked" }).success).toBe(true);
+    // A batch without the secret (an older server) still parses.
+    const base = { kid: "0123abcd", codes: [], rotate_every_s: 60, server_time: new Date().toISOString() };
+    expect(PortalCodeBatch.shape.desk_secret.safeParse(undefined).success).toBe(true);
+    expect(PortalCodeBatch.omit({ codes: true }).safeParse(base).success).toBe(true);
+    expect(PortalCodeBatch.shape.desk_secret.safeParse("short").success).toBe(false);
+    expect(MeServerMessage.safeParse({ id: "7", type: "desk.request", at: new Date().toISOString(), data: { event_id: webcrypto.randomUUID(), expires_at: new Date().toISOString() } }).success).toBe(true);
+    expect(ErrorCode.options).toContain("IDENTITY_NOT_CONFIRMED");
+    expect(ERROR_COPY.IDENTITY_NOT_CONFIRMED.status).toBe(409);
   });
 });

@@ -14,7 +14,7 @@ import { MeServerMessage, WS_CLOSE } from "@synan/contracts/ws";
 import type { WsTicket } from "@synan/contracts/rest";
 import { ApiFailure } from "../failure";
 
-type MeEvent = Extract<MeServerMessage, { type: "pass.status" | "entitlements.updated" }>;
+type MeEvent = Extract<MeServerMessage, { type: "pass.status" | "entitlements.updated" | "desk.request" }>;
 
 export interface MeStreamOptions {
   /** The API origin as a WebSocket URL base, e.g. `ws://127.0.0.1:5180`. */
@@ -117,6 +117,7 @@ export function openMeStream(options: MeStreamOptions): MeStream {
           return;
         case "pass.status":
         case "entitlements.updated":
+        case "desk.request":
           lastEventId = message.id;
           options.onEvent(message);
           return;

@@ -11,6 +11,8 @@
  *   rebind         POST /carriers/:id/rebind          (mfa)       rebindCarrier
  *   resend         POST /credentials/:id/resend       (mfa)       resend
  *   deskCode       POST /carriers/desk-code                       deskCode
+ *   deskRequest    POST /registrations/:id/desk-request           deskRequest      (D-42)
+ *   confirmIdentity POST /registrations/:id/confirm-identity      confirmIdentity  (D-42)
  *   verifyMfa      POST /auth/mfa/verify                          mfaVerify
  *
  * The state underneath is the configure mock's (the same attendees, bands and desk log the event
@@ -25,13 +27,21 @@
  *   0B…   already bound to another attendee       → CONFLICT (identifier)
  *   anything else is a stock band.
  * Second factor: any six digits except 000000; a confirmation lasts 15 minutes, as on the API.
+ * Desk confirmation (D-42), as on the API: the desk code is derived from the registration's mock
+ * desk secret (`mockDeskSecret`, the same the attendee mock's pass shows), ±1 step; five wrong lock
+ * code entry for 15 minutes, ten in 24 hours until a confirmation; a bind or a lost-band replacement
+ * needs a confirmation in the last 10 minutes.
  */
 import type { z } from "zod";
 import type { CarrierState, CredentialState } from "@synan/contracts/enums";
 import type { ErrorCode } from "@synan/contracts/errors";
+import { deskCodeAt } from "@synan/contracts/desk-code";
 import type {
   BindRequest,
   Carrier,
+  ConfirmIdentityRequest,
+  DeskRequestResult,
+  IdentityConfirmation,
   DeskCode,
   DeskCodeRequest,
   EventRegistrationsQuery,
@@ -41,6 +51,7 @@ import type {
   RegistrationRow,
 } from "@synan/contracts/rest";
 import type { MockClock } from "../clock";
+import { mockDeskSecret } from "../codes";
 import { delay } from "../portal";
 import { hashString, idFor } from "../random";
 import { MockApiError, type ConfigureApi, type DeskAttendee } from "./configure";
@@ -78,6 +89,9 @@ export type DeskCodeBody = z.input<typeof DeskCodeRequest>;
 export type DeskCodeResult = z.infer<typeof DeskCode>;
 export type DeskCarrier = z.infer<typeof Carrier>;
 export type MfaVerifyBody = z.input<typeof MfaVerifyRequest>;
+export type DeskConfirmBody = z.input<typeof ConfirmIdentityRequest>;
+export type DeskConfirmation = z.infer<typeof IdentityConfirmation>;
+export type DeskRequestAnswer = z.infer<typeof DeskRequestResult>;
 
 export interface DeskApi {
   registrations(eventId: string, query: DeskRegistrationQuery): Promise<DeskRegistrationPage>;
@@ -89,6 +103,13 @@ export interface DeskApi {
   /** Requires a recent second factor (MFA_REQUIRED otherwise). Rate-limited per attendee. */
   resend(credentialId: string): Promise<{ ok: true }>;
   deskCode(body: DeskCodeBody): Promise<DeskCodeResult>;
+  /** D-42: the desk opened this attendee; their open pass brings the desk code forward. */
+  deskRequest(registrationId: string): Promise<DeskRequestAnswer>;
+  /**
+   * D-42: confirm the holder before a bind: their desk code (VALIDATION_FAILED on `code` when
+   * wrong; RATE_LIMITED once locked), or a photo ID the clerk checked.
+   */
+  confirmIdentity(registrationId: string, body: DeskConfirmBody): Promise<DeskConfirmation>;
   /** The real answer is a stepped-up TokenPair; the desk needs only that it worked. */
   verifyMfa(body: MfaVerifyBody): Promise<{ ok: true }>;
   /** Development controls. Absent from the real client. */
@@ -126,6 +147,12 @@ export interface DeskMockOptions {
 /* --------------------------------------------------------------- the mock */
 
 const MFA_WINDOW_MS = 15 * 60_000;
+/** D-42, as on the API (apps/api/src/domain/desk-confirm.ts). */
+const CONFIRM_TTL_MS = 10 * 60_000;
+const CODE_LOCK_MS = 15 * 60_000;
+const MAX_CODE_FAILURES = 5;
+const MAX_DAILY_FAILURES = 10;
+const DAY_MS = 24 * 3_600_000;
 const CODE_TTL_MS = 10 * 60_000;
 /** Bands in the desk's box when the page opens. */
 const DESK_BOX = 412;
@@ -143,6 +170,11 @@ export function createDeskMock({ configure, clock, latencyMs, demo = true }: Des
   const byCredential = new Map<string, string>();
   const byCarrier = new Map<string, string>();
   const codes = new Map<string, { identifier: string; eventId: string | null; expires: number; used: boolean }>();
+  /** D-42: when each registration was last confirmed, and its wrong desk codes. */
+  const confirmedAt = new Map<string, number>();
+  const wrongCodes = new Map<string, { count: number; since: number; lockedUntil: number }>();
+  /** Wrong codes since the last confirmation, with when each was made (the 24-hour cap). */
+  const wrongToday = new Map<string, number[]>();
 
   const now = () => new Date(clock.now()).toISOString();
 
@@ -267,6 +299,7 @@ export function createDeskMock({ configure, clock, latencyMs, demo = true }: Des
     async bind(body) {
       await online(0);
       const { eventId, registrationId } = locate(body.registration_id);
+      if (clock.now() - (confirmedAt.get(registrationId) ?? -Infinity) > CONFIRM_TTL_MS) throw new MockApiError("IDENTITY_NOT_CONFIRMED");
       const identifier = demoBand(body.identifier);
       const row = await configure.bindBand(eventId, { registration_id: registrationId, identifier });
       remember(eventId, row);
@@ -278,6 +311,10 @@ export function createDeskMock({ configure, clock, latencyMs, demo = true }: Des
       const registrationId = byCarrier.get(carrierId);
       const { eventId } = locate(registrationId);
       needMfa();
+      // D-42: a lost band is replaced only for a confirmed holder (a damaged one: the old band is in hand).
+      if ((body.disposition ?? "lost") === "lost" && clock.now() - (confirmedAt.get(registrationId as string) ?? -Infinity) > CONFIRM_TTL_MS) {
+        throw new MockApiError("IDENTITY_NOT_CONFIRMED");
+      }
       const identifier = demoBand(body.identifier);
       const row = await configure.replaceBand(eventId, {
         registration_id: registrationId as string,
@@ -312,6 +349,51 @@ export function createDeskMock({ configure, clock, latencyMs, demo = true }: Des
       const expires = clock.now() + CODE_TTL_MS;
       codes.set(code, { identifier, eventId: null, expires, used: false });
       return { code, expires_at: new Date(expires).toISOString() };
+    },
+
+    async deskRequest(registrationId) {
+      await online(0);
+      locate(registrationId);
+      return { requested: true as const, expires_at: new Date(clock.now() + 2 * 60_000).toISOString() };
+    },
+
+    async confirmIdentity(registrationId, body) {
+      await online(Math.min(latencyMs, 300));
+      locate(registrationId);
+      if (body.method === "code") {
+        if (!/^\d{4}$/.test(body.code)) throw new MockApiError("VALIDATION_FAILED", { code: "The desk code is four digits." });
+        const wrong = wrongCodes.get(registrationId) ?? { count: 0, since: 0, lockedUntil: 0 };
+        if (clock.now() < wrong.lockedUntil) throw new MockApiError("RATE_LIMITED");
+        const today = (wrongToday.get(registrationId) ?? []).filter((at) => clock.now() - at < DAY_MS);
+        if (today.length >= MAX_DAILY_FAILURES) throw new MockApiError("RATE_LIMITED");
+        const secret = mockDeskSecret(registrationId);
+        const right = [-1, 0, 1].some((d) => deskCodeAt(secret, clock.now() + d * 30_000) === body.code);
+        if (!right) {
+          wrongToday.set(registrationId, [...today, clock.now()]);
+          if (today.length + 1 >= MAX_DAILY_FAILURES) throw new MockApiError("RATE_LIMITED");
+          // Wrong codes are counted within 15 minutes of the first one.
+          const fresh = wrong.count === 0 || clock.now() - wrong.since > CODE_LOCK_MS;
+          const count = (fresh ? 0 : wrong.count) + 1;
+          const since = fresh ? clock.now() : wrong.since;
+          if (count >= MAX_CODE_FAILURES) {
+            wrongCodes.set(registrationId, { count: 0, since: 0, lockedUntil: clock.now() + CODE_LOCK_MS });
+            throw new MockApiError("RATE_LIMITED");
+          }
+          wrongCodes.set(registrationId, { count, since, lockedUntil: 0 });
+          const left = MAX_CODE_FAILURES - count;
+          throw new MockApiError("VALIDATION_FAILED", { code: `That code is not right. Ask them to read the code on their pass again (${left} ${left === 1 ? "try" : "tries"} left).` });
+        }
+        wrongCodes.delete(registrationId);
+      }
+      const at = clock.now();
+      confirmedAt.set(registrationId, at);
+      wrongToday.delete(registrationId); // any confirmation lifts the 24-hour cap
+      return {
+        registration_id: registrationId,
+        method: body.method,
+        confirmed_at: new Date(at).toISOString(),
+        valid_until: new Date(at + CONFIRM_TTL_MS).toISOString(),
+      };
     },
 
     async verifyMfa(body) {

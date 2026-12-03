@@ -43,7 +43,7 @@ export async function readWristbandUidOnce(): Promise<NfcReadResult | NfcReadFai
   try {
     const supported = await NfcManager.isSupported();
     if (!supported) {
-      return { ok: false, reason: "unsupported", message: "This phone does not have NFC. Enter the 6-character desk code instead." };
+      return { ok: false, reason: "unsupported", message: "This phone does not have NFC. Enter the 6-character bind code instead." };
     }
     await NfcManager.start();
     const enabled = await NfcManager.isEnabled().catch(() => true);
@@ -64,7 +64,7 @@ export async function readWristbandUidOnce(): Promise<NfcReadResult | NfcReadFai
     if (/cancel|usercancel|invalidate/i.test(msg)) {
       return { ok: false, reason: "cancelled", message: "NFC tap cancelled." };
     }
-    return { ok: false, reason: "error", message: "Could not read the wristband. Try again or use the desk code." };
+    return { ok: false, reason: "error", message: "Could not read the wristband. Try again or use the bind code." };
   } finally {
     await NfcManager.cancelTechnologyRequest().catch(() => undefined);
   }
